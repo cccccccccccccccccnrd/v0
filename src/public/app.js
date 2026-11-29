@@ -9,7 +9,8 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 
 // Default view chosen by the user on 2026-11-09.
 // User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
-function defaults() { return { mode: 'scatter', group: 'meaning', x: 'upload', y: 'ageNow', k: 16 } }
+// User request 2026-11-29: open in the Clusters view (galaxy), not Axes.
+function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16 } }
 
 const state = {
   docs: [], idf: null, topics: null, labels: [], pcs: [],
