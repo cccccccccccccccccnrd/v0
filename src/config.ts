@@ -40,6 +40,8 @@ export function config(env = process.env) {
     seenTtl: number('SEEN_TTL_DAYS', 30, 1, 365) * DAY,
     // User decision 2026-11-20: thumbnail fingerprints for the "Thumbnail look" grouping; 0 turns the job off.
     thumbInterval: number('THUMB_INTERVAL_MS', 500, 0, 3_600_000),
+    // User request 2026-12-02: one channel /videos re-read per interval gives old undated hints their relative age; 0 turns it off.
+    ageInterval: number('AGE_BACKFILL_INTERVAL_MS', 6000, 0, 3_600_000),
     ffmpeg: env.FFMPEG || 'ffmpeg',
     // User request 2026-11-21: bake the dashboard snapshot (clusters + slim rows) every hour at :00 (slots are multiples since the epoch); 0 turns it off.
     snapshotInterval: number('SNAPSHOT_INTERVAL_MS', 3_600_000, 0, 86_400_000)
@@ -70,6 +72,8 @@ export interface Candidate {
   views?: number
   /** Conservative lower bound on upload age from a relative search label. */
   minAgeDays?: number
+  /** The relative label minAgeDays came from ("3 years ago", "2y ago"), kept so a hint can show an approximate upload time. */
+  ageLabel?: string
   feed?: { title: string; description: string; author: string; uploadDate: string; rawValue: '0'; checkedAt: number }
 }
 export interface Verification {
@@ -88,6 +92,8 @@ export interface Video {
   timestamp: string
   views: 0
   uploadDate: string
+  /** User request 2026-12-02: hints without an exact date keep YouTube's relative age label and when it was read. Approximate only. */
+  uploadAge?: { label: string; checkedAt: number }
   thumbnail: string
   author: { name: string; url: string; id: string }
   meta: { q: string; timestamp: number }

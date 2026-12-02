@@ -68,6 +68,7 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY,n INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS feed_floors(channel_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS thumbs(video_id TEXT PRIMARY KEY, look TEXT NOT NULL, checked_at INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS age_backfill(channel_id TEXT PRIMARY KEY, filled INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS retired_searches(key TEXT PRIMARY KEY, term TEXT NOT NULL, window TEXT NOT NULL, runs INTEGER NOT NULL, retired_at INTEGER NOT NULL) STRICT;
     INSERT OR IGNORE INTO counters SELECT 'task:'||kind,count(*) FROM tasks GROUP BY kind;
     INSERT OR IGNORE INTO counters SELECT 'video:'||verification,count(*) FROM videos GROUP BY verification;
@@ -367,6 +368,7 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
       videoId: card.id, title: card.feed?.title || card.title || '', description: card.feed?.description || '',
       url: `https://www.youtube.com/watch?v=${card.id}`, seconds, timestamp, views: 0,
       uploadDate: card.feed?.uploadDate || (card.publishedAt ? new Date(card.publishedAt).toISOString() : ''),
+      ...(!card.feed?.uploadDate && !card.publishedAt && card.ageLabel ? { uploadAge: { label: card.ageLabel.slice(0, 40), checkedAt: now } } : {}),
       thumbnail: `https://i.ytimg.com/vi/${card.id}/hqdefault.jpg`,
       author: { name: card.feed?.author || card.author || '', id: channelId, url: channelId ? `https://www.youtube.com/channel/${channelId}` : '' },
       meta: { q: source, timestamp: now },
@@ -504,6 +506,28 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     },
     saveLook(id: string, look: string, now = Date.now()) {
       db.prepare('INSERT INTO thumbs VALUES(?,?,?) ON CONFLICT(video_id) DO UPDATE SET look=excluded.look,checked_at=excluded.checked_at').run(id, look, now)
+    },
+    // User request 2026-12-02: channels whose hints have neither an upload date nor a relative age label, not yet re-read.
+    undatedHintChannels() {
+      return (db.prepare(`SELECT DISTINCT json_extract(record,'$.author.id') AS channel FROM videos
+        WHERE verification='hint' AND coalesce(json_extract(record,'$.uploadDate'),'')='' AND json_extract(record,'$.uploadAge') IS NULL
+          AND coalesce(json_extract(record,'$.author.id'),'')<>''
+          AND NOT EXISTS(SELECT 1 FROM age_backfill WHERE channel_id=json_extract(record,'$.author.id'))`).all() as { channel: string }[])
+        .map((r) => r.channel).filter((c) => CHANNEL_ID.test(c))
+    },
+    /** Adds the relative age label to this channel's undated hints listed in cards; never touches dated or verified rows. */
+    fillHintAges(channelId: string, cards: Candidate[], now = Date.now()) {
+      const update = db.prepare(`UPDATE videos SET record=json_set(record,'$.uploadAge',json(?)) WHERE video_id=? AND verification='hint'
+        AND coalesce(json_extract(record,'$.uploadDate'),'')='' AND json_extract(record,'$.uploadAge') IS NULL AND json_extract(record,'$.author.id')=?`)
+      let filled = 0
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        for (const card of cards) if (card.ageLabel && card.minAgeDays !== undefined && VIDEO_ID.test(card.id))
+          filled += Number(update.run(JSON.stringify({ label: card.ageLabel.slice(0, 40), checkedAt: now }), card.id, channelId).changes)
+        db.prepare('INSERT INTO age_backfill VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET filled=excluded.filled,checked_at=excluded.checked_at').run(channelId, filled, now)
+        db.exec('COMMIT')
+      } catch (error) { db.exec('ROLLBACK'); throw error }
+      return filled
     },
     backup: (destination: string) => backupDatabase(db, destination),
     close() { db.close() }

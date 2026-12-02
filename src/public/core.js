@@ -84,6 +84,20 @@ export function decodeEntities(text) {
     ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITIES[e.toLowerCase()] ?? m)
 }
 
+// User request 2026-12-02: hints without an exact date keep YouTube's relative label ("3 years ago", "2y ago") and when it
+// was read. YouTube shows whole units rounded down, so the upload lies between N and N+1 units before that. Approximate only.
+export function approxUpload(age) {
+  const m = /^(?:Streamed |Premiered )?(\d+)\s*(mo|months?|y|yrs?|years?)\b/i.exec(String(age?.label || '').trim())
+  const at = Number(age?.checkedAt)
+  if (!m || !Number.isFinite(at) || at <= 0) return null
+  const n = Number(m[1]), months = m[2].toLowerCase().startsWith('mo'), unit = months ? 30.44 * DAY : 365.25 * DAY
+  return { lo: at - (n + 1) * unit, hi: at - n * unit, label: `${n} ${months ? 'month' : 'year'}${n === 1 ? '' : 's'} ago`, at }
+}
+export function approxYear(r) {
+  const a = new Date(r.lo).getUTCFullYear(), b = new Date(r.hi).getUTCFullYear()
+  return (a === b ? String(a) : `${a}–${String(b).slice(-2)}`) + ' (approx.)'
+}
+
 /** Turn API rows into analysable documents with TF-IDF title vectors. */
 export function buildDocs(rows) {
   const docs = rows.map((v, i) => {
@@ -92,6 +106,7 @@ export function buildDocs(rows) {
     const tokens = tokenize(title)
     return {
       i, id: v.videoId, title, channel: decodeEntities(v.author?.name), channelId: v.author?.id || '',
+      approx: Number.isFinite(upload) ? null : approxUpload(v.uploadAge),
       term: v.meta?.q || '', seconds: Number(v.seconds) || 0, upload: Number.isFinite(upload) ? upload : NaN,
       found: Number(v.foundAt) || 0, verified: v.verification === 'verified', fromOldCrawler: v.evidence?.source === 'arranging/v1', script: scriptOf(title), tokens,
       duration: durationBucket(Number(v.seconds) || 0), look: lookFeatures(v.look), lookRaw: v.look
@@ -114,7 +129,7 @@ export function buildDocs(rows) {
     norm = Math.sqrt(norm) || 1
     d.idx = Int32Array.from(weights.keys())
     d.val = Float32Array.from([...weights.values()].map((w) => w / norm))
-    d.year = Number.isFinite(d.upload) ? String(new Date(d.upload).getUTCFullYear()) : 'Unknown'
+    d.year = Number.isFinite(d.upload) ? String(new Date(d.upload).getUTCFullYear()) : d.approx ? approxYear(d.approx) : 'Unknown'
     d.channelSize = channelSize.get(d.channelId || d.channel)
     d.termSize = termSize.get(d.term)
   }

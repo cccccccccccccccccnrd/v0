@@ -619,7 +619,9 @@ function resetView() {
   setMode(state.mode); runQuery()
 }
 
-function describe(d) { return `${d.channel || 'unknown channel'} · ${formatDuration(d.seconds)} · uploaded ${formatDate(d.upload)}` }
+// Approximate ages (hints with only YouTube's relative label) are always worded as approximate.
+const uploadedText = (d) => Number.isFinite(d.upload) || !d.approx ? formatDate(d.upload) : `about ${d.approx.label} (as of ${formatDate(d.approx.at)})`
+function describe(d) { return `${d.channel || 'unknown channel'} · ${formatDuration(d.seconds)} · uploaded ${uploadedText(d)}` }
 
 function showTooltip(i, px, py) {
   const tip = $('tooltip')
@@ -672,7 +674,7 @@ function renderDetail() {
   const img = el('img'); img.alt = ''; img.src = `https://i.ytimg.com/vi/${d.id}/hqdefault.jpg`
   const imgLink = el('a'); imgLink.href = link.href; imgLink.target = '_blank'; imgLink.rel = 'noopener noreferrer'; imgLink.append(img)
   const dl = el('dl')
-  for (const [k, v] of [['Channel', d.channel || '–'], ['Duration', formatDuration(d.seconds)], ['Uploaded', formatDate(d.upload)], ['Found', formatDate(d.found)],
+  for (const [k, v] of [['Channel', d.channel || '–'], ['Duration', formatDuration(d.seconds)], ['Uploaded', uploadedText(d)], ['Found', formatDate(d.found)],
     ['Topic', CATS.topic.key(d)], ...(state.map ? [['Meaning', `${CATS.meaning.key(d)} › ${CATS.meaningSub.key(d)}`], ...(state.map.maps.image ? [['Thumbnail content', CATS.visual.key(d)]] : []), ['Title kind', CATS.titleKind.key(d)]] : []), ['Thumbnail look', CATS.look.key(d)], ['Writing', d.script], ['Search term', d.term || '–'], ['Status', d.verified ? 'verified zero' : d.fromOldCrawler ? 'unverified (found by the 2024–25 crawler)' : 'unverified (looked like zero once)']]) dl.append(el('dt', '', k), el('dd', '', v))
   const actions = el('div', 'actions')
   for (const [label, key] of [['Same channel', 'channel'], ['Same topic', 'topic'], ...(state.map ? [['Same meaning', 'meaningSub']] : []), ['Same look', 'look'], ['Same term', 'term']]) {

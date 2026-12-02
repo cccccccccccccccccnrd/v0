@@ -50,9 +50,10 @@ export function candidate(node: unknown): Candidate | null {
   const seconds = object(n.duration).seconds
   const title = (text(n.title) || text(object(n.metadata).title)).trim().slice(0, 1000)
   const author = text(object(n.author).name).trim().slice(0, 200)
-  const minAgeDays = minimumAgeDays(text(n.published))
+  const ageLabel = text(n.published).trim().slice(0, 40)
+  const minAgeDays = minimumAgeDays(ageLabel)
   return { id, hint, ...(views !== undefined ? { views } : {}), ...(channelId ? { channelId } : {}), ...(title ? { title } : {}), ...(author ? { author } : {}),
-    ...(minAgeDays !== undefined ? { minAgeDays } : {}),
+    ...(minAgeDays !== undefined ? { minAgeDays, ageLabel } : {}),
     ...(typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds > 0 ? { seconds } : {}) }
 }
 
@@ -96,8 +97,8 @@ export function withLabels(card: Candidate, labels: string[] = []): Candidate {
     }
   }
   if (next.minAgeDays === undefined) {
-    const age = labels.map(minimumAgeDays).find((v) => v !== undefined)
-    if (age !== undefined) next.minAgeDays = age
+    const label = labels.find((v) => minimumAgeDays(v) !== undefined)
+    if (label !== undefined) { next.minAgeDays = minimumAgeDays(label); next.ageLabel = label.trim().slice(0, 40) }
   }
   return next
 }

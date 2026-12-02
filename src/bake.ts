@@ -21,7 +21,7 @@ type Row = Record<string, any>
 export function slim(v: Row) {
   return {
     videoId: v.videoId, title: v.title, author: { name: v.author?.name, id: v.author?.id }, meta: { q: v.meta?.q },
-    seconds: v.seconds, uploadDate: v.uploadDate, foundAt: v.foundAt, verification: v.verification,
+    seconds: v.seconds, uploadDate: v.uploadDate, ...(v.uploadAge ? { uploadAge: v.uploadAge } : {}), foundAt: v.foundAt, verification: v.verification,
     ...(v.evidence?.source === 'arranging/v1' ? { evidence: { source: v.evidence.source } } : {}), ...(v.look ? { look: v.look } : {})
   }
 }
