@@ -315,7 +315,8 @@ function draw() {
   ctx.globalAlpha = 0.12
   drawThumbs(off, tw, th, false)
   ctx.globalAlpha = 1
-  drawThumbs(on, tw, th, on.length <= MAX_THUMBS)
+  drawThumbs(on, tw, th, tw >= REAL_FROM)
+  pumpThumbs()
   state.thumbW = tw
   state.thumbOrder = on
   // 2px surface ring on highlighted marks, then rings for focus (a frame around thumbnails).
@@ -346,7 +347,11 @@ function draw() {
 // Small sizes draw the 4×4 colour fingerprint from /api/videos ("look") out of one atlas; larger sizes load the real image
 // for at most MAX_THUMBS matches on screen.
 // User requests 2026-11-21: real thumbnails load earlier: at any size, once at most MAX_THUMBS matches are on screen.
-const MAX_THUMBS = 3000, REAL_FROM = 0, CELL = 6
+// User request 2026-12-05: the page loaded thousands of real thumbnails drawn only a few pixels wide (while the archive
+// was still arriving, the first rows fit under the old 3,000 cap), and zoomed in it loaded none, because clusters overlap so
+// densely that 20,000 sit "on screen" at 40 px. Now real images load from REAL_FROM px wide, only for thumbnails that are
+// on top in their own thumbnail-sized spot of the screen, and for at most MAX_THUMBS of those, nearest the middle first.
+const MAX_THUMBS = 1500, REAL_FROM = 24, CELL = 6
 // User request 2026-11-22: the 2026-11-21 "grow into free space" sizing jumped around when zoomed in close (it took the
 // median gap of whatever was on screen). Removed. Second request the same day ("the thumbnails dont stay big. i want that at
 // some zoom level thumbnails stop scaling"): thumbnails now grow with the zoom (linear, like the map itself) from 9 px at the
@@ -375,31 +380,67 @@ function buildAtlas() {
   }
   g.putImageData(img, 0, 0)
 }
-const thumbs = new Map()
-function thumb(id, big) {
-  // Above 320 px the 480 px image (4:3 with black bars, cropped when drawn) stays sharp.
-  const key = id + (big ? ':hq' : '')
-  let img = thumbs.get(key)
-  if (!img) {
-    if (thumbs.size > 6000) thumbs.delete(thumbs.keys().next().value)
-    img = new Image(); img.decoding = 'async'; img.onload = requestDraw
-    img.src = `https://i.ytimg.com/vi/${id}/${big ? 'hqdefault' : 'mqdefault'}.jpg`
-    thumbs.set(key, img)
+// Real thumbnails (user request 2026-12-05): the smallest image that stays sharp, default.jpg (120×90) up to 120 device
+// pixels wide, mqdefault.jpg (320×180) above. Downloads go through a queue: at most MAX_LOADING at once, nearest the
+// middle of the screen first; each frame lists what it still wants, and downloads no longer wanted are dropped or stopped.
+const MAX_LOADING = 12, MAX_CACHED = 6000
+// Keys are numbers, video index × 2 + 1 for the small size (no strings built per thumbnail per frame).
+const thumbs = new Map() // key → finished Image (loaded or failed), oldest first
+const loading = new Map() // key → Image still downloading
+let wanted = [] // this frame: { key, src, d }
+let shownReal = 0 // this frame: visible thumbnails already drawn as real images
+const thumbKey = (i, small) => i * 2 + (small ? 1 : 0)
+function loadedThumb(key) { const img = thumbs.get(key); return img && img.naturalWidth ? img : null }
+function pumpThumbs() {
+  wanted.sort((a, b) => a.d - b.d)
+  wanted.length = Math.min(wanted.length, Math.max(0, MAX_THUMBS - shownReal))
+  const keep = new Set(wanted.map((w) => w.key))
+  for (const [key, img] of loading) if (!keep.has(key)) { img.onload = img.onerror = null; img.src = ''; loading.delete(key) }
+  for (const w of wanted) {
+    if (loading.size >= MAX_LOADING) break
+    if (loading.has(w.key) || thumbs.has(w.key)) continue
+    const img = new Image(); img.decoding = 'async'
+    img.onload = img.onerror = () => {
+      loading.delete(w.key)
+      if (thumbs.size >= MAX_CACHED) thumbs.delete(thumbs.keys().next().value)
+      thumbs.set(w.key, img)
+      requestDraw()
+    }
+    img.src = w.src
+    loading.set(w.key, img)
   }
-  return img
+  wanted = []; shownReal = 0
 }
 function drawThumbs(ids, tw, th, real) {
-  const cols = 256, big = tw > 320
+  const cols = 256, small = tw * (window.devicePixelRatio || 1) <= 120
+  const { width, height } = size(), cx = width / 2, cy = height / 2
   ctx.imageSmoothingEnabled = true
+  // Visible: the topmost (last drawn) thumbnail whose centre falls in each tw × th spot. Only those ask for a download.
+  const top = new Set()
+  if (real) {
+    const spots = new Set()
+    for (let k = ids.length - 1; k >= 0; k--) {
+      const i = ids[k], spot = Math.floor(sx(state.pos[i * 2]) / tw) * 100003 + Math.floor(sy(state.pos[i * 2 + 1]) / th)
+      if (!spots.has(spot)) { spots.add(spot); top.add(i) }
+    }
+  }
   for (const i of ids) {
-    const l = sx(state.pos[i * 2]) - tw / 2, t = sy(state.pos[i * 2 + 1]) - th / 2
-    const img = real && tw >= REAL_FROM ? thumb(state.docs[i].id, big) : null
-    // hqdefault is 480×360 with black bars: draw only its 16:9 middle (480×270).
-    if (img && img.complete && img.naturalWidth) {
-      if (big) ctx.drawImage(img, 0, img.naturalHeight * 0.125, img.naturalWidth, img.naturalHeight * 0.75, l, t, tw, th)
+    const x = sx(state.pos[i * 2]), y = sy(state.pos[i * 2 + 1]), l = x - tw / 2, t = y - th / 2
+    let img = null
+    if (real) {
+      const key = thumbKey(i, small)
+      img = loadedThumb(key)
+      if (img && top.has(i)) shownReal++
+      if (!img) {
+        if (top.has(i) && !thumbs.has(key)) wanted.push({ key, src: `https://i.ytimg.com/vi/${state.docs[i].id}/${small ? 'default' : 'mqdefault'}.jpg`, d: (x - cx) ** 2 + (y - cy) ** 2 })
+        img = loadedThumb(thumbKey(i, !small)) // the other size, if already here, until this one arrives
+      }
+    }
+    // default.jpg is 4:3 with black bars: draw only its 16:9 middle.
+    if (img) {
+      if (img.naturalHeight / img.naturalWidth > 0.7) ctx.drawImage(img, 0, img.naturalHeight * 0.125, img.naturalWidth, img.naturalHeight * 0.75, l, t, tw, th)
       else ctx.drawImage(img, l, t, tw, th)
-    } else if (big && real && thumbs.get(state.docs[i].id)?.naturalWidth) ctx.drawImage(thumbs.get(state.docs[i].id), l, t, tw, th)
-    else if (atlas) ctx.drawImage(atlas, (i % cols) * CELL + 1, Math.floor(i / cols) * CELL + 1, 4, 4, l, t, tw, th)
+    } else if (atlas) ctx.drawImage(atlas, (i % cols) * CELL + 1, Math.floor(i / cols) * CELL + 1, 4, 4, l, t, tw, th)
   }
 }
 
