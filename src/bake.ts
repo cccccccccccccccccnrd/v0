@@ -70,7 +70,8 @@ export type BakeInput = Row[] | { database: string }
 export function bakeInWorker(input: BakeInput, signal?: AbortSignal) { return bakeCounted(input, signal).then((r) => r.gz) }
 function bakeCounted(input: BakeInput, signal?: AbortSignal): Promise<{ gz: Buffer; count: number }> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./bake-worker.ts', import.meta.url), { workerData: input, resourceLimits: { maxOldGenerationSizeMb: 384 } })
+    // 384 MB ran out of heap from about 185k videos (every bake failed from 2026-12-04 03:00 UTC); the host has 16 GB.
+    const worker = new Worker(new URL('./bake-worker.ts', import.meta.url), { workerData: input, resourceLimits: { maxOldGenerationSizeMb: 1024 } })
     worker.once('message', ({ gz, count }: { gz: Uint8Array; count: number }) => resolve({ gz: Buffer.from(gz.buffer, gz.byteOffset, gz.byteLength), count }))
     worker.once('error', reject)
     worker.once('exit', (code) => { if (code) reject(new Error('Bake worker exited with ' + code)) })

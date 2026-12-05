@@ -1,5 +1,5 @@
 import {
-  buildDocs, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
+  buildDocsInSlices, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
   uniqueLabels, topicCentroids, nearestTopic, lookCentroids, nearestLook, projectPca, nearestPlaced,
   DURATION_ORDER, formatDuration, formatDate, DAY
 } from './core.js'
@@ -70,22 +70,36 @@ async function fetchPage(cursor) {
     return response.json()
   }
 }
-// User request 2026-11-22: the loading pill reads "Loading xx% (xxx videos)" and nothing else; hidden until the count is known.
-// Downloads (snapshot + map, by unzipped bytes) are 0–85 %, the preparation steps after them 85–100 %.
-const progress = { count: 0, files: {}, prep: 0 }
+// User request 2026-11-22: a loading pill, hidden until the archive size is known.
+// User request 2026-12-05: real progress, megabytes and "206k videos". While downloading: "Loading 42% · 17.1 of 40.5 MB ·
+// 206k videos", the share of both files received; the MB are what crosses the network (gzip, from the server's x-gz-length).
+// Then, if videos arrived after the hourly snapshot, "Loading newer videos", and "Preparing 206k videos · 64%", where each
+// preparation step counts for about the share of time it takes (building the video list is most of it, in slices).
+const progress = { count: 0, files: {}, stage: 'download', prep: 0, pages: 0 }
+const kCount = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
+const megabytes = (b) => (b / 1e6).toFixed(1)
 function showProgress() {
   if (!progress.count) return
-  const files = Object.values(progress.files), total = files.reduce((s, f) => s + f.total, 0)
-  const download = total ? files.reduce((s, f) => s + Math.min(f.loaded, f.total), 0) / total : 0
-  const pct = Math.min(99, Math.floor(progress.prep ? 85 + 15 * progress.prep : 85 * download))
-  $('loading').textContent = `Loading ${pct}% (${progress.count.toLocaleString('en-US')} videos)`
+  const videos = `${kCount(progress.count)} videos`
+  let text
+  if (progress.stage === 'prep') text = `Preparing ${videos} · ${Math.min(99, Math.floor(100 * progress.prep))}%`
+  else if (progress.stage === 'newer') text = `Loading newer videos · ${videos}`
+  else if (progress.stage === 'pages') text = `Loading ${kCount(progress.pages)} of ${videos}`
+  else {
+    // Percent only once both files have answered, so it never jumps back when the second size becomes known.
+    const files = Object.values(progress.files)
+    const total = files.reduce((s, f) => s + f.wire, 0), got = files.reduce((s, f) => s + f.wire * Math.min(1, f.loaded / f.total), 0)
+    text = files.length >= 2 && total ? `Loading ${Math.min(99, Math.floor(100 * got / total))}% · ${megabytes(got)} of ${megabytes(total)} MB · ${videos}` : `Loading · ${videos}`
+  }
+  $('loading').textContent = text
   $('loading').hidden = false
 }
 // Reads a JSON response while counting bytes against the server's x-json-length header.
 async function readJson(response, key) {
   const total = Number(response.headers.get('x-json-length')) || 0
   if (!total || !response.body) return response.json()
-  const file = progress.files[key] = { loaded: 0, total }
+  // The body arrives unzipped, so the received share is counted in unzipped bytes and shown as the same share of the gzip size.
+  const file = progress.files[key] = { loaded: 0, total, wire: Number(response.headers.get('x-gz-length')) || total }
   const reader = response.body.getReader(), chunks = []
   for (;;) {
     const { done, value } = await reader.read()
@@ -97,7 +111,7 @@ async function readJson(response, key) {
 }
 // Lets the pill repaint between the synchronous preparation steps.
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
-async function prepStep(fraction, fn) { fn(); progress.prep = fraction; showProgress(); await nextFrame() }
+async function prepStep(fraction, fn) { fn(); progress.stage = 'prep'; progress.prep = fraction; showProgress(); await nextFrame() }
 // Fallback when no snapshot has been baked yet: every page of the archive.
 async function loadAll(first) {
   const rows = []
@@ -107,7 +121,7 @@ async function loadAll(first) {
     rows.push(...data.videos)
     cursor = data.cursor
     if (!progress.count) progress.count = rows.length
-    progress.files.pages = { loaded: rows.length, total: Math.max(rows.length, progress.count) }
+    progress.stage = 'pages'; progress.pages = rows.length
     showProgress()
   } while (cursor)
   return rows
@@ -362,15 +376,39 @@ function thumbWidth() {
   return Math.max(7, Math.min(THUMB_MAX, 9 * ratio))
 }
 
+// User request 2026-12-05 (first view took seconds to draw): zoomed out, below FLAT_BELOW px wide, each video is one flat
+// colour, the average of its fingerprint, rounded to 4 bits per channel. Videos are grouped by colour and each group is
+// filled as one path, instead of one atlas copy per video.
+const FLAT_BELOW = 14
+let flatBin = null
+const flatStyle = Array.from({ length: 4096 }, (_, b) => `rgb(${(b >> 8) * 17},${((b >> 4) & 15) * 17},${(b & 15) * 17})`)
+function drawFlat(ids, tw, th) {
+  const start = new Uint32Array(4097)
+  for (const i of ids) start[flatBin[i] + 1]++
+  for (let b = 1; b <= 4096; b++) start[b] += start[b - 1]
+  const at = start.slice(0, 4096), order = new Int32Array(ids.length)
+  for (const i of ids) order[at[flatBin[i]]++] = i
+  for (let b = 0; b < 4096; b++) {
+    if (start[b] === start[b + 1]) continue
+    ctx.fillStyle = flatStyle[b]; ctx.beginPath()
+    for (let k = start[b]; k < start[b + 1]; k++) { const i = order[k]; ctx.rect(sx(state.pos[i * 2]) - tw / 2, sy(state.pos[i * 2 + 1]) - th / 2, tw, th) }
+    ctx.fill()
+  }
+}
+
 let atlas = null
 function buildAtlas() {
   // One 6×6 cell per video: the 4×4 fingerprint with its edge repeated, so smoothing never bleeds into a neighbour.
   const cols = 256, rows = Math.ceil(state.docs.length / cols)
   atlas = document.createElement('canvas'); atlas.width = cols * CELL; atlas.height = Math.max(1, rows * CELL)
   const g = atlas.getContext('2d'), img = g.createImageData(atlas.width, atlas.height), px = img.data
+  flatBin = new Uint16Array(state.docs.length)
   for (const d of state.docs) {
     const ox = (d.i % cols) * CELL, oy = Math.floor(d.i / cols) * CELL
     const bin = typeof d.lookRaw === 'string' && d.lookRaw.length === 64 ? atob(d.lookRaw.replaceAll('-', '+').replaceAll('_', '/')) : null
+    let r = 40, gr = 42, b = 52
+    if (bin) { r = gr = b = 0; for (let c = 0; c < 16; c++) { r += bin.charCodeAt(c * 3); gr += bin.charCodeAt(c * 3 + 1); b += bin.charCodeAt(c * 3 + 2) } r /= 16; gr /= 16; b /= 16 }
+    flatBin[d.i] = (Math.round(r / 17) << 8) | (Math.round(gr / 17) << 4) | Math.round(b / 17)
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
       const c = Math.min(3, Math.max(0, y - 1)) * 4 + Math.min(3, Math.max(0, x - 1)), p = ((oy + y) * atlas.width + ox + x) * 4
       if (bin) { px[p] = bin.charCodeAt(c * 3); px[p + 1] = bin.charCodeAt(c * 3 + 1); px[p + 2] = bin.charCodeAt(c * 3 + 2) }
@@ -412,6 +450,7 @@ function pumpThumbs() {
   wanted = []; shownReal = 0
 }
 function drawThumbs(ids, tw, th, real) {
+  if (!real && tw < FLAT_BELOW && flatBin) { drawFlat(ids, tw, th); return }
   const cols = 256, small = tw * (window.devicePixelRatio || 1) <= 120
   const { width, height } = size(), cx = width / 2, cy = height / 2
   ctx.imageSmoothingEnabled = true
@@ -887,6 +926,7 @@ async function main() {
     const [snap, map] = await Promise.all([loadSnapshot(), loadMap()])
     let rows, src = null
     if (snap) {
+      progress.stage = 'newer'; showProgress()
       const fresh = snap.top ? await loadSince(snap.top, firstPage) : (await firstPage).videos
       const freshIds = new Set(fresh.map((v) => v.videoId))
       rows = [...fresh]; src = fresh.map(() => -1)
@@ -897,22 +937,27 @@ async function main() {
     if (MAP_MODES.includes(state.mode) && !map) state.mode = defaults().mode
     if (!map && MAP_GROUPS.includes(state.group)) state.group = 'topic'
     pressModes()
-    progress.count = rows.length; progress.prep = 0.01; showProgress()
+    progress.count = rows.length; progress.stage = 'prep'; progress.prep = 0; showProgress()
     await nextFrame()
-    await prepStep(0.3, () => { const { docs, idf } = buildDocs(rows); state.docs = docs; state.idf = idf })
+    // Shares measured on the live page 2026-12-05 (206k videos): the video list about 70 % of the time, the atlas 5 %, the
+    // first layout about 17 %, the other steps a few percent together.
+    const { docs, idf } = await buildDocsInSlices(rows, async (f) => { progress.prep = 0.7 * f; showProgress(); await nextFrame() })
+    state.docs = docs; state.idf = idf
     if (snap) state.baked = { snap, src }
-    await prepStep(0.4, attachMap)
-    await prepStep(0.6, computeTopics)
-    await prepStep(0.75, computeLooks)
-    await prepStep(0.85, computePcs)
-    await prepStep(0.95, buildAtlas)
+    await prepStep(0.72, attachMap)
+    await prepStep(0.74, computeTopics)
+    await prepStep(0.77, computeLooks)
+    await prepStep(0.78, computePcs)
+    await prepStep(0.83, buildAtlas)
     wire(); runQuery()
-    // User request 2026-11-21: videos appear in batches of 500 per frame instead of all at once.
+    // User request 2026-11-21: videos appear in batches per frame instead of all at once. 500 per frame took over 400
+    // frames at 206k videos, so since 2026-12-05 a batch is a 45th of the archive (at least 500): about 0.75 s.
     state.shown = 0
     layout(false)
     $('loading').hidden = true
     document.body.classList.remove('loading')
-    const reveal = () => { state.shown = Math.min(state.docs.length, state.shown + 500); requestDraw(); if (state.shown < state.docs.length) requestAnimationFrame(reveal) }
+    const batch = Math.max(500, Math.ceil(state.docs.length / 45))
+    const reveal = () => { state.shown = Math.min(state.docs.length, state.shown + batch); requestDraw(); if (state.shown < state.docs.length) requestAnimationFrame(reveal) }
     requestAnimationFrame(reveal)
   } catch (error) {
     $('loading').textContent = 'Could not load the archive. Please reload.'

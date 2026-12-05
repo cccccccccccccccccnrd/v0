@@ -99,19 +99,19 @@ export function approxYear(r) {
 }
 
 /** Turn API rows into analysable documents with TF-IDF title vectors. */
-export function buildDocs(rows) {
-  const docs = rows.map((v, i) => {
-    const upload = Date.parse(v.uploadDate || '')
-    const title = decodeEntities(v.title)
-    const tokens = tokenize(title)
-    return {
-      i, id: v.videoId, title, channel: decodeEntities(v.author?.name), channelId: v.author?.id || '',
-      approx: Number.isFinite(upload) ? null : approxUpload(v.uploadAge),
-      term: v.meta?.q || '', seconds: Number(v.seconds) || 0, upload: Number.isFinite(upload) ? upload : NaN,
-      found: Number(v.foundAt) || 0, verified: v.verification === 'verified', fromOldCrawler: v.evidence?.source === 'arranging/v1', script: scriptOf(title), tokens,
-      duration: durationBucket(Number(v.seconds) || 0), look: lookFeatures(v.look), lookRaw: v.look
-    }
-  })
+function makeDoc(v, i) {
+  const upload = Date.parse(v.uploadDate || '')
+  const title = decodeEntities(v.title)
+  const tokens = tokenize(title)
+  return {
+    i, id: v.videoId, title, channel: decodeEntities(v.author?.name), channelId: v.author?.id || '',
+    approx: Number.isFinite(upload) ? null : approxUpload(v.uploadAge),
+    term: v.meta?.q || '', seconds: Number(v.seconds) || 0, upload: Number.isFinite(upload) ? upload : NaN,
+    found: Number(v.foundAt) || 0, verified: v.verification === 'verified', fromOldCrawler: v.evidence?.source === 'arranging/v1', script: scriptOf(title), tokens,
+    duration: durationBucket(Number(v.seconds) || 0), look: lookFeatures(v.look), lookRaw: v.look
+  }
+}
+function docTotals(docs) {
   const df = new Map()
   for (const d of docs) for (const t of new Set(d.tokens)) df.set(t, (df.get(t) || 0) + 1)
   const n = docs.length || 1
@@ -121,19 +121,41 @@ export function buildDocs(rows) {
     channelSize.set(d.channelId || d.channel, (channelSize.get(d.channelId || d.channel) || 0) + 1)
     termSize.set(d.term, (termSize.get(d.term) || 0) + 1)
   }
-  for (const d of docs) {
-    const weights = new Map()
-    for (const t of d.tokens) { const h = hash(t); weights.set(h, (weights.get(h) || 0) + idf.get(t)) }
-    let norm = 0
-    for (const w of weights.values()) norm += w * w
-    norm = Math.sqrt(norm) || 1
-    d.idx = Int32Array.from(weights.keys())
-    d.val = Float32Array.from([...weights.values()].map((w) => w / norm))
-    d.year = Number.isFinite(d.upload) ? String(new Date(d.upload).getUTCFullYear()) : d.approx ? approxYear(d.approx) : 'Unknown'
-    d.channelSize = channelSize.get(d.channelId || d.channel)
-    d.termSize = termSize.get(d.term)
+  return { idf, channelSize, termSize }
+}
+function finishDoc(d, { idf, channelSize, termSize }) {
+  const weights = new Map()
+  for (const t of d.tokens) { const h = hash(t); weights.set(h, (weights.get(h) || 0) + idf.get(t)) }
+  let norm = 0
+  for (const w of weights.values()) norm += w * w
+  norm = Math.sqrt(norm) || 1
+  d.idx = Int32Array.from(weights.keys())
+  d.val = Float32Array.from([...weights.values()].map((w) => w / norm))
+  d.year = Number.isFinite(d.upload) ? String(new Date(d.upload).getUTCFullYear()) : d.approx ? approxYear(d.approx) : 'Unknown'
+  d.channelSize = channelSize.get(d.channelId || d.channel)
+  d.termSize = termSize.get(d.term)
+}
+export function buildDocs(rows) {
+  const docs = rows.map(makeDoc)
+  const totals = docTotals(docs)
+  for (const d of docs) finishDoc(d, totals)
+  return { docs, idf: totals.idf }
+}
+// Same result as buildDocs, in slices, so the page can show progress between them (user request 2026-12-05).
+// tick(fraction) is awaited after each slice.
+export async function buildDocsInSlices(rows, tick, slice = 10_000) {
+  const docs = new Array(rows.length)
+  for (let s = 0; s < rows.length; s += slice) {
+    for (let i = s; i < Math.min(rows.length, s + slice); i++) docs[i] = makeDoc(rows[i], i)
+    await tick(0.6 * Math.min(1, (s + slice) / rows.length))
   }
-  return { docs, idf }
+  const totals = docTotals(docs)
+  await tick(0.7)
+  for (let s = 0; s < docs.length; s += slice) {
+    for (let i = s; i < Math.min(docs.length, s + slice); i++) finishDoc(docs[i], totals)
+    await tick(0.7 + 0.3 * Math.min(1, (s + slice) / docs.length))
+  }
+  return { docs, idf: totals.idf }
 }
 
 // ---------- thumbnail look (user request 2026-11-20) ----------

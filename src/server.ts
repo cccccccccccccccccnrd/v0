@@ -89,6 +89,8 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '') {
         // User request 2026-11-22: "Loading xx% (xxx videos)". The browser reads the body unzipped, so it needs the
         // unzipped size (gzip trailer; the files are far below 4 GiB) for a percentage, plus the current archive size.
         if (cached.gz.length >= 4) headers['x-json-length'] = String(cached.gz.readUInt32LE(cached.gz.length - 4))
+        // User request 2026-12-05: the pill shows megabytes over the network, so it also needs the gzip size.
+        if (acceptsGzip) headers['x-gz-length'] = String(cached.gz.length)
         if (url.pathname === '/api/snapshot') headers['x-archive-videos'] = String(store.videoTotal())
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return }
         res.writeHead(200, { ...headers, ...(acceptsGzip ? { 'content-encoding': 'gzip' } : {}) })

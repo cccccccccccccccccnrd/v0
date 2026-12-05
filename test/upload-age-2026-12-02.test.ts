@@ -7,6 +7,7 @@ import { enqueueCandidates } from '../src/crawler.ts'
 import { runAgeBackfill } from '../src/ages.ts'
 import { CrawlError } from '../src/network.ts'
 import { DAY } from '../src/config.ts'
+// @ts-ignore plain browser module without type declarations
 import { approxUpload, approxYear, buildDocs } from '../src/public/core.js'
 import { id, memory, NOW, channel, searchResponse, htmlJSON } from './helpers.ts'
 
