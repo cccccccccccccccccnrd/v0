@@ -382,13 +382,16 @@ function thumbWidth() {
 const FLAT_BELOW = 14
 let flatBin = null
 const flatStyle = Array.from({ length: 4096 }, (_, b) => `rgb(${(b >> 8) * 17},${((b >> 4) & 15) * 17},${(b & 15) * 17})`)
+// Colour groups are filled in a fixed shuffled order: in ascending order the reddest, brightest groups came last and
+// covered everything in the dense clusters, so the map looked almost white.
+const flatOrder = (() => { const o = Array.from({ length: 4096 }, (_, b) => b); let s = 7; for (let k = o.length - 1; k > 0; k--) { s = s * 16807 % 2147483647; const j = s % (k + 1); [o[k], o[j]] = [o[j], o[k]] } return o })()
 function drawFlat(ids, tw, th) {
   const start = new Uint32Array(4097)
   for (const i of ids) start[flatBin[i] + 1]++
   for (let b = 1; b <= 4096; b++) start[b] += start[b - 1]
   const at = start.slice(0, 4096), order = new Int32Array(ids.length)
   for (const i of ids) order[at[flatBin[i]]++] = i
-  for (let b = 0; b < 4096; b++) {
+  for (const b of flatOrder) {
     if (start[b] === start[b + 1]) continue
     ctx.fillStyle = flatStyle[b]; ctx.beginPath()
     for (let k = start[b]; k < start[b + 1]; k++) { const i = order[k]; ctx.rect(sx(state.pos[i * 2]) - tw / 2, sy(state.pos[i * 2 + 1]) - th / 2, tw, th) }
