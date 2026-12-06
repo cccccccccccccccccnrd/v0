@@ -17,7 +17,7 @@ const state = {
   ...defaults(), resultLimit: 80, expanded: new Set(),
   query: '', match: null, matched: null, area: null, box: null, boxMode: false, spaceHeld: false,
   pos: null, from: null, to: null, anim: 0, groups: [], axes: null,
-  view: { s: 1, x: 0, y: 0 }, shown: Infinity, baked: null, fitS: 0, thumbW: 0, thumbOrder: [], hover: -1, selected: -1, near: [], hot: -1, order: []
+  view: { s: 1, x: 0, y: 0 }, shown: Infinity, drawOrder: new Uint32Array(0), baked: null, fitS: 0, thumbW: 0, thumbOrder: [], hover: -1, selected: -1, near: [], hot: -1, order: []
 }
 
 const CATS = {
@@ -318,8 +318,11 @@ function draw() {
   const tw = thumbWidth(), th = tw * 9 / 16
   const off = [], on = []
   const m = tw
-  for (const d of state.docs) {
-    if (d.i >= state.shown) break
+  // Drawn in a fixed shuffled order, not archive order (user report 2026-12-06): where archive order followed the layout,
+  // each thumbnail covered most of the one drawn before it, and that part of a cluster showed only thin slivers.
+  for (const i of state.drawOrder) {
+    const d = state.docs[i]
+    if (i >= state.shown) continue
     // Without a thumbnail fingerprint (none yet, or gone from YouTube) a video is hidden at every zoom for now (user request 2026-11-21).
     if (!d.lookRaw) continue
     const x = sx(state.pos[d.i * 2]), y = sy(state.pos[d.i * 2 + 1])
@@ -385,6 +388,11 @@ const flatStyle = Array.from({ length: 4096 }, (_, b) => `rgb(${(b >> 8) * 17},$
 // Colour groups are filled in a fixed shuffled order: in ascending order the reddest, brightest groups came last and
 // covered everything in the dense clusters, so the map looked almost white.
 const flatOrder = (() => { const o = Array.from({ length: 4096 }, (_, b) => b); let s = 7; for (let k = o.length - 1; k > 0; k--) { s = s * 16807 % 2147483647; const j = s % (k + 1); [o[k], o[j]] = [o[j], o[k]] } return o })()
+function shuffledOrder(n) {
+  const o = new Uint32Array(n); for (let k = 0; k < n; k++) o[k] = k
+  let s = 11; for (let k = n - 1; k > 0; k--) { s = s * 16807 % 2147483647; const j = s % (k + 1), t = o[k]; o[k] = o[j]; o[j] = t }
+  return o
+}
 function drawFlat(ids, tw, th) {
   const start = new Uint32Array(4097)
   for (const i of ids) start[flatBin[i] + 1]++
@@ -946,6 +954,7 @@ async function main() {
     // first layout about 17 %, the other steps a few percent together.
     const { docs, idf } = await buildDocsInSlices(rows, async (f) => { progress.prep = 0.7 * f; showProgress(); await nextFrame() })
     state.docs = docs; state.idf = idf
+    state.drawOrder = shuffledOrder(docs.length)
     if (snap) state.baked = { snap, src }
     await prepStep(0.72, attachMap)
     await prepStep(0.74, computeTopics)
