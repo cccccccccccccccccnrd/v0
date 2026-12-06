@@ -124,10 +124,12 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 #list-head, .lrow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 104px minmax(0, 200px); gap: 10px; align-items: center; padding: 0 10px; }
 #list-head { height: 32px; border-bottom: 1px solid var(--line); color: var(--ink-3); flex: none; }
 #list-head .h-title { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
-#list-head button { justify-self: start; border: 0; background: none; box-shadow: none; padding: 2px 0; min-height: 0; border-radius: 0; color: var(--ink-3); text-transform: uppercase; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+#list-head button { justify-self: start; border: 0; background: none; box-shadow: none; padding: 2px 0; min-height: 0; border-radius: 0; color: var(--ink-3); text-transform: uppercase; font-size: 11px; font-weight: 400; letter-spacing: 0.08em; }
 #list-head button:hover, #list-head button.on { color: var(--ink); box-shadow: none; }
 #list-head button.on::after { content: " ↓"; } #list-head button.on.asc::after { content: " ↑"; }
 #list-count { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* No bold anywhere in the list (user request 2026-12-06). */
+#list, #list * { font-weight: 400; }
 #list-body { flex: 1; overflow-y: auto; position: relative; outline: none; }
 #list-rows { position: relative; }
 .lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
