@@ -18,10 +18,10 @@ test('the Axes layout works for archives far above 125k videos', () => {
 // The list's sorting and filtering code, taken from the page script (it has no DOM dependencies).
 const src = js.slice(js.indexOf('const uploadKey'), js.indexOf('const listDate'))
 const { listIds } = new Function(src + '; return { listIds }')()
-const d = (i: number, o: any) => ({ i, title: '', channel: '', verified: true, upload: NaN, approx: null, found: 0, seconds: 0, ...o })
+const d = (i: number, o: any) => ({ i, title: '', channel: '', verified: true, upload: NaN, approx: null, found: 0, seconds: 0, script: '', term: '', channelSize: 0, ...o })
 const docs = [
-  d(0, { title: 'beta', channel: 'Zed', upload: 300, found: 5 }),
-  d(1, { title: 'Alpha', channel: 'amy', upload: 100, verified: false, found: 9 }),
+  d(0, { title: 'beta', channel: 'Zed', upload: 300, found: 5, seconds: 61, script: 'Latin', term: 'cat', channelSize: 4 }),
+  d(1, { title: 'Alpha', channel: 'amy', upload: 100, verified: false, found: 9, seconds: 3600, script: 'Cyrillic', term: 'channel:UCx', channelSize: 12 }),
   d(2, { title: 'gamma', channel: '', approx: { lo: 150, hi: 250 }, found: 1 }),
   d(3, { title: '', channel: 'bob', found: 3 })
 ]
@@ -50,4 +50,13 @@ test('List is the first view; Meaning and Visual are hidden; hints are marked in
   assert.ok(row.indexOf('mode-list') < row.indexOf('mode-scatter') && row.indexOf('mode-scatter') < row.indexOf('mode-galaxy'))
   assert.match(js, /\$\('mode-meaning'\)\.hidden = \$\('mode-visual'\)\.hidden = true/)
   assert.match(js, /if \(!d\.verified\) \{ const tag = el\('span', 'tag', 'hint'\)/)
+})
+
+test('the list sorts by length, writing system, channel size and search term (user request 2026-12-06)', () => {
+  assert.deepEqual([...listIds(docs, null, 'longest', 'all')], [1, 0, 2, 3])
+  assert.deepEqual([...listIds(docs, null, 'script', 'all')], [1, 0, 2, 3])
+  assert.deepEqual([...listIds(docs, null, 'bigChannel', 'all')], [1, 0, 2, 3])
+  assert.deepEqual([...listIds(docs, null, 'smallChannel', 'all')], [0, 1, 2, 3])
+  assert.deepEqual([...listIds(docs, null, 'term', 'all')], [0, 1, 2, 3])
+  for (const col of ['duration', 'script', 'size', 'term']) assert.match(html, new RegExp(`data-sort="${col}"`))
 })

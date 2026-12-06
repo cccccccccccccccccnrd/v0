@@ -893,8 +893,14 @@ const SORTS = {
   titleZ: { label: 'Title Z–A', key: titleKey, dir: -1, col: 'title' },
   channel: { label: 'Channel A–Z', key: channelKey, dir: 1, col: 'channel' },
   channelZ: { label: 'Channel Z–A', key: channelKey, dir: -1, col: 'channel' },
-  longest: { label: 'Longest', key: (d) => d.seconds || NaN, dir: -1 },
-  shortest: { label: 'Shortest', key: (d) => d.seconds || NaN, dir: 1 }
+  longest: { label: 'Longest', key: (d) => d.seconds || NaN, dir: -1, col: 'duration' },
+  shortest: { label: 'Shortest', key: (d) => d.seconds || NaN, dir: 1, col: 'duration' },
+  script: { label: 'Writing system A–Z', key: (d) => d.script.toLowerCase(), dir: 1, col: 'script' },
+  scriptZ: { label: 'Writing system Z–A', key: (d) => d.script.toLowerCase(), dir: -1, col: 'script' },
+  bigChannel: { label: 'Biggest channels', key: (d) => d.channelSize || NaN, dir: -1, col: 'size' },
+  smallChannel: { label: 'Smallest channels', key: (d) => d.channelSize || NaN, dir: 1, col: 'size' },
+  term: { label: 'Search term A–Z', key: (d) => d.term.toLowerCase(), dir: 1, col: 'term' },
+  termZ: { label: 'Search term Z–A', key: (d) => d.term.toLowerCase(), dir: -1, col: 'term' }
 }
 const SHOWS = { all: 'All videos', verified: 'Verified only', unverified: 'Unverified hints only' }
 const ROW = 40
@@ -922,12 +928,20 @@ function listRow(d) {
   if (!d.verified) { const tag = el('span', 'tag', 'hint'); tag.title = 'Unverified: looked like zero views once'; t.append(tag) }
   t.append(d.title || 'Untitled')
   const u = el('div', 'u', listDate(d)); u.title = 'Uploaded ' + uploadedText(d)
-  let c
-  if (d.channel) {
-    c = el('button', 'c', d.channel); c.type = 'button'; c.title = `Show only ${d.channel}`; c.tabIndex = -1
-    c.addEventListener('click', (e) => { e.stopPropagation(); addFilter('channel', d.channel) })
-  } else c = el('div', 'c', 'unknown channel')
-  row.append(img, t, u, c)
+  // Writing system, channel and search term filter the list when clicked, like the facets on the right.
+  const pick = (cls, text, title, token, value) => {
+    if (!value) return el('div', cls, text)
+    const b = el('button', cls, text); b.type = 'button'; b.title = title; b.tabIndex = -1
+    b.addEventListener('click', (e) => { e.stopPropagation(); addFilter(token, value) })
+    return b
+  }
+  const len = el('div', 'n', d.seconds ? formatDuration(d.seconds) : '–')
+  const script = pick('c', d.script, `Show only ${d.script} titles`, 'lang', d.script)
+  const channel = pick('c', d.channel || 'unknown channel', `Show only ${d.channel}`, 'channel', d.channel)
+  const size = el('div', 'n', d.channelSize ? d.channelSize.toLocaleString('en-US') : '–'); size.title = 'Videos from this channel in the archive'
+  // A term "channel:<id>" means the video was found by reading that channel's page, not by a search.
+  const term = pick('c', d.term.startsWith('channel:') ? 'channel page' : d.term || '–', `Search term: ${d.term} (click to show only these)`, 'term', d.term)
+  row.append(img, t, u, len, script, channel, size, term)
   row.addEventListener('click', () => select(d.i))
   row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
   return row
