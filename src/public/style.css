@@ -122,12 +122,18 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
   border: 1px solid var(--glass-edge); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
 }
 /* Columns (user request 2026-12-06): thumbnail, title, uploaded, length, writing system, channel, channel size, search term. */
-#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(180px, 3fr) 78px 58px 72px minmax(70px, 1.2fr) 70px minmax(100px, 1fr); gap: 8px; align-items: center; padding: 0 10px; }
+#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(180px, 3fr) 96px 66px 80px minmax(70px, 1.2fr) 84px minmax(110px, 1fr); gap: 8px; align-items: center; padding: 0 10px; }
 #list-head { height: 32px; border-bottom: 1px solid var(--line); color: var(--ink-3); flex: none; }
 #list-head .h-title { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
 #list-head button { justify-self: start; white-space: nowrap; border: 0; background: none; box-shadow: none; padding: 2px 0; min-height: 0; border-radius: 0; color: var(--ink-3); text-transform: uppercase; font-size: 11px; font-weight: 400; letter-spacing: 0.08em; }
 #list-head button:hover, #list-head button.on { color: var(--ink); box-shadow: none; }
-#list-head button.on::after { content: " ↓"; } #list-head button.on.asc::after { content: " ↑"; }
+/* Sort mark: the same gradient chevron as the dropdowns on the left (user request 2026-12-06); flipped for ascending. */
+#list-head button.on::after {
+  content: ""; display: inline-block; width: 10px; height: 5px; margin-left: 6px; vertical-align: 1px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: 0 0, 5px 0; background-size: 5px 5px; background-repeat: no-repeat;
+}
+#list-head button.on.asc::after { transform: rotate(180deg); }
 #list-count { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 /* No bold anywhere in the list (user request 2026-12-06). */
 #list, #list * { font-weight: 400; }
