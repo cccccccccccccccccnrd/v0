@@ -463,7 +463,8 @@ export function scatter(docs, xOf, yOf, seed = 11) {
   const random = rng(seed)
   const pos = new Float64Array(docs.length * 2)
   const xs = docs.map(xOf), ys = docs.map(yOf)
-  const range = (vals) => { const f = vals.filter(Number.isFinite); return f.length ? [Math.min(...f), Math.max(...f)] : [0, 1] }
+  // A loop, not Math.min(...values): spreading over 125k+ values overflowed the call stack and broke the Axes view (2026-12-06).
+  const range = (vals) => { let lo = Infinity, hi = -Infinity; for (const v of vals) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v } return lo <= hi ? [lo, hi] : [0, 1] }
   const [x0, x1] = range(xs), [y0, y1] = range(ys)
   const sx = 100 / ((x1 - x0) || 1), sy = 100 / ((y1 - y0) || 1)
   docs.forEach((d, i) => {

@@ -10,14 +10,16 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 // Default view chosen by the user on 2026-11-09.
 // User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
 // User request 2026-11-29: open in the Clusters view (galaxy), not Axes.
-function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16 } }
+// User request 2026-12-06: the List view sorts by newest upload and shows all statuses unless chosen otherwise.
+function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
 
 const state = {
   docs: [], idf: null, topics: null, labels: [], pcs: [],
   ...defaults(), resultLimit: 80, expanded: new Set(),
   query: '', match: null, matched: null, area: null, box: null, boxMode: false, spaceHeld: false,
   pos: null, from: null, to: null, anim: 0, groups: [], axes: null,
-  view: { s: 1, x: 0, y: 0 }, shown: Infinity, drawOrder: new Uint32Array(0), baked: null, fitS: 0, thumbW: 0, thumbOrder: [], hover: -1, selected: -1, near: [], hot: -1, order: []
+  view: { s: 1, x: 0, y: 0 }, shown: Infinity, drawOrder: new Uint32Array(0), baked: null, fitS: 0, thumbW: 0, thumbOrder: [], hover: -1, selected: -1, near: [], hot: -1, order: [],
+  listDirty: true, listIds: new Uint32Array(0), listNodes: new Map()
 }
 
 const CATS = {
@@ -219,6 +221,7 @@ function computePcs() {
 
 // ---------- layout ----------
 function layout(animate = true) {
+  if (state.mode === 'list') return
   const docs = state.docs
   let next
   if (['meaning', 'visual'].includes(state.mode) && state.map) {
@@ -303,7 +306,7 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   // Transparent canvas: the CSS sky gradient shows through.
   ctx.clearRect(0, 0, width, height)
-  if (!state.docs.length) return
+  if (!state.docs.length || !state.pos || state.mode === 'list') return
   const t = Math.min(1, (now - state.anim) / 700), e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
   for (let i = 0; i < state.pos.length; i++) state.pos[i] = state.from[i] + (state.to[i] - state.from[i]) * e
   if (t < 1) requestDraw()
@@ -639,6 +642,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '-' || e.key === '_') zoom(1 / 1.4)
   if (e.key === 'ArrowRight' || e.key === 'j' || e.key === 'J') { e.preventDefault(); step(1) }
   if (e.key === 'ArrowLeft' || e.key === 'k' || e.key === 'K') { e.preventDefault(); step(-1) }
+  if (state.mode === 'list' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1) }
 })
 
 // ---------- actions ----------
@@ -660,7 +664,7 @@ function step(dir) {
   if (!order.length) return
   const at = order.indexOf(state.selected)
   const next = at < 0 ? (dir > 0 ? 0 : order.length - 1) : (at + dir + order.length) % order.length
-  if (next >= state.resultLimit) { state.resultLimit = Math.ceil((next + 1) / 200) * 200; renderResults() }
+  if (next >= state.resultLimit && state.mode !== 'list') { state.resultLimit = Math.ceil((next + 1) / 200) * 200; renderResults() }
   select(order[next]); center(order[next])
 }
 function clearAll() {
@@ -704,7 +708,7 @@ function resetView() {
   Object.assign(state, defaults())
   state.expanded.clear(); state.resultLimit = 80; state.area = null
   $('q').value = ''
-  for (const key of ['group', 'x', 'y']) $(key).value = state[key]
+  for (const key of ['group', 'x', 'y', 'sort', 'show']) $(key).value = state[key]
   $('k').value = String(state.k)
   computeTopics(); select(-1)
   setMode(state.mode); runQuery()
@@ -740,10 +744,12 @@ function select(i) {
   state.selected = i
   state.near = i >= 0 ? mapNeighbours(state.docs[i]) || neighbours(state.docs, state.docs[i]) : []
   for (const li of $('results').children) li.classList.toggle('current', Number(li.dataset.i) === i)
+  for (const [j, node] of state.listNodes) node.classList.toggle('current', j === i)
   renderDetail(); requestDraw()
 }
 
 function center(i) {
+  if (state.mode === 'list') { scrollListTo(i); return }
   const { width, height } = size()
   state.view.x = (width + leftInset(width)) / 2 - state.pos[i * 2] * state.view.s
   state.view.y = height / 2 - state.pos[i * 2 + 1] * (state.view.sY ?? state.view.s)
@@ -796,7 +802,8 @@ function runQuery() {
   state.resultLimit = 80
   state.match = matcher(state.query, { topic: CATS.topic.key, look: CATS.look.key, meaning: CATS.meaning.key, sub: CATS.meaningSub.key, visual: CATS.visual.key, kind: CATS.titleKind.key, repost: CATS.repost.key, gone: CATS.gone.key, reuse: CATS.reuse.key })
   state.matched = state.match || state.area ? Uint8Array.from(state.docs, (d) => (!state.match || state.match(d)) && (!state.area || state.area[d.i]) ? 1 : 0) : null
-  renderResults(); renderFacets(); renderDetail(); saveHash(); requestDraw()
+  state.listDirty = true
+  renderResults(); renderList(); renderFacets(); renderDetail(); saveHash(); requestDraw()
 }
 
 function current() { return state.matched ? state.docs.filter((d) => state.matched[d.i]) : state.docs }
@@ -816,7 +823,7 @@ function renderResults() {
   const words = state.query.toLowerCase().split(/\s+/).filter((w) => w && !w.includes(':'))
   const score = (d) => words.reduce((s, w) => s + (d.title.toLowerCase().includes(w) ? 2 : 0) + (d.channel.toLowerCase().includes(w) ? 1 : 0), 0)
   const all = [...list].sort((a, b) => score(b) - score(a) || b.found - a.found)
-  state.order = all.map((d) => d.i)
+  if (state.mode !== 'list') state.order = all.map((d) => d.i)
   const sorted = all.slice(0, state.resultLimit)
   const frag = document.createDocumentFragment()
   for (const d of sorted) {
@@ -870,6 +877,99 @@ function renderFacets() {
   $('facets').replaceChildren(frag)
 }
 
+// ---------- list view ----------
+// User request 2026-12-06: a List view, first in the row: every matching video as one tight row (thumbnail, title, upload
+// date, channel). Filtered by the search box and the Show menu, sorted by the Sort menu or the column headings. Only the
+// rows on screen (plus a few) exist in the page, so 200k+ rows scroll smoothly and load only the thumbnails in view.
+// Approximate uploads (only a relative age known) sort by the middle of their range; missing values always go last.
+const uploadKey = (d) => Number.isFinite(d.upload) ? d.upload : d.approx ? (d.approx.lo + d.approx.hi) / 2 : NaN
+const titleKey = (d) => d.title.toLowerCase(), channelKey = (d) => (d.channel || '').toLowerCase()
+const SORTS = {
+  newest: { label: 'Newest upload', key: uploadKey, dir: -1, col: 'upload' },
+  oldest: { label: 'Oldest upload', key: uploadKey, dir: 1, col: 'upload' },
+  found: { label: 'Recently found', key: (d) => d.found || NaN, dir: -1 },
+  foundOld: { label: 'First found', key: (d) => d.found || NaN, dir: 1 },
+  title: { label: 'Title A–Z', key: titleKey, dir: 1, col: 'title' },
+  titleZ: { label: 'Title Z–A', key: titleKey, dir: -1, col: 'title' },
+  channel: { label: 'Channel A–Z', key: channelKey, dir: 1, col: 'channel' },
+  channelZ: { label: 'Channel Z–A', key: channelKey, dir: -1, col: 'channel' },
+  longest: { label: 'Longest', key: (d) => d.seconds || NaN, dir: -1 },
+  shortest: { label: 'Shortest', key: (d) => d.seconds || NaN, dir: 1 }
+}
+const SHOWS = { all: 'All videos', verified: 'Verified only', unverified: 'Unverified hints only' }
+const ROW = 40
+const missing = (v) => v === '' || v === undefined || Number.isNaN(v)
+function listIds(docs, matched, sortName, show) {
+  const s = SORTS[sortName] || SORTS.newest, ids = [], key = new Array(docs.length)
+  for (const d of docs) {
+    if (matched && !matched[d.i]) continue
+    if ((show === 'verified' && !d.verified) || (show === 'unverified' && d.verified)) continue
+    ids.push(d.i); key[d.i] = s.key(d)
+  }
+  ids.sort((a, b) => {
+    const x = key[a], y = key[b], mx = missing(x), my = missing(y)
+    if (mx || my) return mx && my ? a - b : mx ? 1 : -1
+    return x < y ? -s.dir : x > y ? s.dir : a - b
+  })
+  return Uint32Array.from(ids)
+}
+const listDate = (d) => Number.isFinite(d.upload) ? formatDate(d.upload) : d.approx ? '≈ ' + d.year.replace(' (approx.)', '') : '–'
+function listRow(d) {
+  const row = el('div', 'lrow'); row.setAttribute('role', 'listitem'); row.tabIndex = 0
+  const img = el('img'); img.alt = ''; img.decoding = 'async'; img.src = `https://i.ytimg.com/vi/${d.id}/default.jpg`
+  const t = el('div', 't'); t.title = d.title
+  // Hints are only "looked like zero once": always marked, never shown as verified.
+  if (!d.verified) { const tag = el('span', 'tag', 'hint'); tag.title = 'Unverified: looked like zero views once'; t.append(tag) }
+  t.append(d.title || 'Untitled')
+  const u = el('div', 'u', listDate(d)); u.title = 'Uploaded ' + uploadedText(d)
+  let c
+  if (d.channel) {
+    c = el('button', 'c', d.channel); c.type = 'button'; c.title = `Show only ${d.channel}`; c.tabIndex = -1
+    c.addEventListener('click', (e) => { e.stopPropagation(); addFilter('channel', d.channel) })
+  } else c = el('div', 'c', 'unknown channel')
+  row.append(img, t, u, c)
+  row.addEventListener('click', () => select(d.i))
+  row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
+  return row
+}
+function renderList() {
+  if (state.mode !== 'list' || !state.loaded) return
+  if (state.listDirty) {
+    state.listDirty = false
+    state.listIds = listIds(state.docs, state.matched, state.sort, state.show)
+    state.order = Array.from(state.listIds)
+    const n = state.listIds.length, rows = $('list-rows')
+    rows.replaceChildren(); state.listNodes.clear()
+    if (!n) rows.append(el('p', 'list-empty', 'No videos match. Clear the search or choose All videos.'))
+    rows.style.height = n * ROW + 'px'
+    $('list-body').scrollTop = 0
+    $('list-count').textContent = `${n.toLocaleString('en-US')} videos`
+    const s = SORTS[state.sort]
+    for (const b of document.querySelectorAll('#list-head [data-sort]')) { b.classList.toggle('on', s.col === b.dataset.sort); b.classList.toggle('asc', s.dir > 0) }
+  }
+  drawListRows()
+}
+function drawListRows() {
+  const body = $('list-body'), rows = $('list-rows'), ids = state.listIds
+  const from = Math.max(0, Math.floor(body.scrollTop / ROW) - 8), to = Math.min(ids.length, Math.ceil((body.scrollTop + body.clientHeight) / ROW) + 8)
+  const keep = new Map()
+  for (let k = from; k < to; k++) {
+    const i = ids[k], node = state.listNodes.get(i) || listRow(state.docs[i])
+    node.style.transform = `translateY(${k * ROW}px)`
+    node.classList.toggle('current', i === state.selected)
+    keep.set(i, node)
+  }
+  for (const [i, node] of state.listNodes) if (!keep.has(i)) node.remove()
+  for (const node of keep.values()) if (!node.isConnected) rows.append(node)
+  state.listNodes = keep
+}
+function scrollListTo(i) {
+  const k = state.listIds.indexOf(i), body = $('list-body')
+  if (k < 0) return
+  if (k * ROW < body.scrollTop || (k + 1) * ROW > body.scrollTop + body.clientHeight) body.scrollTop = k * ROW - body.clientHeight / 2 + ROW / 2
+  drawListRows()
+}
+
 // ---------- controls & URL state ----------
 function fill(select, options, value) {
   select.replaceChildren(...Object.entries(options).map(([k, v]) => { const o = el('option', '', v.label ?? v); o.value = k; return o }))
@@ -877,29 +977,39 @@ function fill(select, options, value) {
 }
 function saveHash() {
   const p = new URLSearchParams({ mode: state.mode, group: state.group, x: state.x, y: state.y, k: String(state.k) })
+  if (state.sort !== defaults().sort) p.set('sort', state.sort)
+  if (state.show !== defaults().show) p.set('show', state.show)
   if (state.query) p.set('q', state.query)
   history.replaceState(null, '', '#' + p)
 }
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1))
-  if (['galaxy', 'scatter', ...MAP_MODES].includes(p.get('mode'))) state.mode = p.get('mode')
+  // Meaning and Visual are hidden for now (user request 2026-12-06), so old links to them open the default view.
+  if (MODES.includes(p.get('mode'))) state.mode = p.get('mode')
+  if (SORTS[p.get('sort')]) state.sort = p.get('sort')
+  if (SHOWS[p.get('show')]) state.show = p.get('show')
   if (CATS[p.get('group')]) state.group = p.get('group')
   for (const key of ['x', 'y']) if (NUMS[p.get(key)]) state[key] = p.get(key)
   const k = Number(p.get('k')); if ([8, 16, 24, 32, 48, 64].includes(k)) state.k = k
   if (p.get('q')) $('q').value = p.get('q')
 }
 const MAP_MODES = ['meaning', 'visual']
+const MODES = ['list', 'scatter', 'galaxy']
 const MAP_GROUPS = ['meaning', 'meaningSub', 'visual', 'titleKind', 'gone', 'reuse', 'repost']
 function pressModes() {
   document.body.classList.toggle('scatter', state.mode === 'scatter')
   document.body.classList.toggle('mapmode', MAP_MODES.includes(state.mode))
-  for (const m of ['galaxy', 'scatter', ...MAP_MODES]) $('mode-' + m).setAttribute('aria-pressed', String(state.mode === m))
-  // While loading, all four modes show; afterwards the map modes hide only if there is no map.
-  if (state.loaded) { $('mode-meaning').hidden = !state.map; $('mode-visual').hidden = !state.map?.maps?.image }
+  document.body.classList.toggle('listmode', state.mode === 'list')
+  $('list').hidden = state.mode !== 'list'
+  for (const m of [...MODES, ...MAP_MODES]) $('mode-' + m).setAttribute('aria-pressed', String(state.mode === m))
+  // User request 2026-12-06: Meaning and Visual hidden for now (the code and /api/map stay; Group by still offers the clusters).
+  $('mode-meaning').hidden = $('mode-visual').hidden = true
 }
 function setMode(mode) {
+  const wasList = state.mode === 'list'
   state.mode = mode
   pressModes()
+  if (state.loaded && (wasList || mode === 'list')) { state.listDirty = true; renderResults(); renderList(); renderDetail() }
   layout(); saveHash()
 }
 
@@ -911,6 +1021,20 @@ function wire() {
   $('mode-galaxy').addEventListener('click', () => setMode('galaxy'))
   for (const m of MAP_MODES) $('mode-' + m).addEventListener('click', () => setMode(m))
   $('mode-scatter').addEventListener('click', () => setMode('scatter'))
+  $('mode-list').addEventListener('click', () => setMode('list'))
+  fill($('sort'), SORTS, state.sort)
+  fill($('show'), SHOWS, state.show)
+  $('sort').addEventListener('change', (e) => { state.sort = e.target.value; state.listDirty = true; renderList(); saveHash() })
+  $('show').addEventListener('change', (e) => { state.show = e.target.value; state.listDirty = true; renderList(); saveHash() })
+  // Column headings sort too: a second click on the same column reverses it.
+  for (const b of document.querySelectorAll('#list-head [data-sort]')) b.addEventListener('click', () => {
+    const col = b.dataset.sort, cur = SORTS[state.sort]
+    state.sort = Object.keys(SORTS).find((k) => SORTS[k].col === col && (cur.col !== col || k !== state.sort))
+    $('sort').value = state.sort; state.listDirty = true; renderList(); saveHash()
+  })
+  let scrolling = false
+  $('list-body').addEventListener('scroll', () => { if (!scrolling) { scrolling = true; requestAnimationFrame(() => { scrolling = false; drawListRows() }) } })
+  window.addEventListener('resize', () => { if (state.mode === 'list') drawListRows() })
   $('fit').addEventListener('click', fit)
   setBoxMode(state.boxMode)
   $('random').addEventListener('click', randomVideo)
@@ -971,6 +1095,7 @@ async function main() {
     const batch = Math.max(500, Math.ceil(state.docs.length / 45))
     const reveal = () => { state.shown = Math.min(state.docs.length, state.shown + batch); requestDraw(); if (state.shown < state.docs.length) requestAnimationFrame(reveal) }
     requestAnimationFrame(reveal)
+    renderList()
   } catch (error) {
     $('loading').textContent = 'Could not load the archive. Please reload.'
     document.body.classList.remove('loading')

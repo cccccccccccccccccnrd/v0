@@ -17,6 +17,7 @@
       <h1 id="brand"><a href="/" title="Reset to the default view · Logo font: Web437 Sharp PC3K Alt-2x by VileR (int10h.org), CC BY-SA 4.0">v0</a></h1>
       <div id="controls" aria-label="Space controls">
         <div class="row" role="group" aria-label="Layout">
+          <button type="button" id="mode-list" aria-pressed="false">List</button>
           <button type="button" id="mode-scatter" aria-pressed="false">Axes</button>
           <button type="button" id="mode-galaxy" aria-pressed="true">Clusters</button>
           <button type="button" id="mode-meaning" aria-pressed="false" title="Map by title meaning, computed offline">Meaning</button>
@@ -25,10 +26,12 @@
         <label class="galaxy-only">Group by <select id="group"></select></label>
         <label class="scatter-only">X <select id="x"></select></label>
         <label class="scatter-only">Y <select id="y"></select></label>
-        <label>Title topics <select id="k"></select></label>
+        <label class="list-only">Sort <select id="sort"></select></label>
+        <label class="list-only">Show <select id="show"></select></label>
+        <label class="map-only">Title topics <select id="k"></select></label>
       </div>
       <div id="actions" role="toolbar" aria-label="Actions">
-        <button type="button" id="fit" title="Fit all points (F or double-click)">Fit</button>
+        <button type="button" id="fit" class="map-only" title="Fit all points (F or double-click)">Fit</button>
         <button type="button" id="random" title="Open a random matching video (R)">Random</button>
         <button type="button" id="copy" title="Copy a link to this exact view">Copy link</button>
         <button type="button" id="reset" title="Back to the default view">Reset</button>
@@ -45,6 +48,15 @@
         </div>
       </div>
       </div>
+      <section id="list" aria-label="All matching videos" hidden>
+        <div id="list-head">
+          <span></span>
+          <span class="h-title"><button type="button" data-sort="title">Title</button><span id="list-count"></span></span>
+          <button type="button" data-sort="upload">Uploaded</button>
+          <button type="button" data-sort="channel">Channel</button>
+        </div>
+        <div id="list-body" tabindex="-1"><div id="list-rows" role="list"></div></div>
+      </section>
       <div id="tooltip" role="tooltip" hidden></div>
       <p id="loading" role="status" aria-live="polite" hidden></p>
     </div>

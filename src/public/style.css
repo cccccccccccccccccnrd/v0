@@ -112,6 +112,35 @@ select option { background: #000018; color: var(--ink); }
 body.scatter .galaxy-only, body:not(.scatter) .scatter-only { display: none !important; }
 /* Offline map modes (2026-11-20): buttons appear only when /api/map exists; Group by does not apply there. */
 #controls button[hidden], body.mapmode .galaxy-only { display: none !important; }
+/* List view (2026-12-06): no canvas, no map-only controls; the Matches list on the right would repeat the big list. */
+body:not(.listmode) .list-only, body.listmode .galaxy-only, body.listmode .scatter-only, body.listmode .map-only,
+body.listmode #space, body.listmode #panel section:has(> #results) { display: none !important; }
+#list[hidden] { display: none; }
+#list {
+  position: absolute; top: 10px; bottom: 10px; left: 290px; right: 10px; display: flex; flex-direction: column; min-width: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(0 0 0 / 0) 10%), rgb(0 0 0 / 0.55);
+  border: 1px solid var(--glass-edge); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+}
+#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 104px minmax(0, 200px); gap: 10px; align-items: center; padding: 0 10px; }
+#list-head { height: 32px; border-bottom: 1px solid var(--line); color: var(--ink-3); flex: none; }
+#list-head .h-title { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+#list-head button { justify-self: start; border: 0; background: none; box-shadow: none; padding: 2px 0; min-height: 0; border-radius: 0; color: var(--ink-3); text-transform: uppercase; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+#list-head button:hover, #list-head button.on { color: var(--ink); box-shadow: none; }
+#list-head button.on::after { content: " ↓"; } #list-head button.on.asc::after { content: " ↑"; }
+#list-count { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#list-body { flex: 1; overflow-y: auto; position: relative; outline: none; }
+#list-rows { position: relative; }
+.lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
+.lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
+.lrow.current { background: rgb(255 255 255 / 0.08); color: var(--ink); }
+.lrow img { width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 4px; display: block; }
+.lrow .t, .lrow .c, .lrow .u { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .t { color: var(--ink); }
+.lrow .u { font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.lrow .c { justify-self: start; max-width: 100%; border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; border-radius: 0; color: var(--ink-2); text-align: left; }
+.lrow .c:hover { color: var(--ink); text-decoration: underline; box-shadow: none; }
+.lrow .tag { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-3); font-size: 10px; vertical-align: 1px; }
+.list-empty { padding: 16px 10px; color: var(--ink-3); margin: 0; }
 
 #legend { display: flex; flex-direction: column; gap: 1px; max-height: 38vh; overflow: auto; margin-top: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 #legend .hint { color: var(--ink-3); margin: 0 0 3px; }
@@ -197,6 +226,9 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
   #stage { display: flex; flex-direction: column; }
   #stage { width: 100vw; overflow: hidden; }
   #space { position: relative; height: 62vh; flex: none; width: 100%; min-width: 0; }
+  #list { position: relative; inset: auto; height: 70vh; margin: 0 8px; }
+  #list-head, .lrow { grid-template-columns: 64px minmax(0, 1fr) 84px; }
+  #list-head > :last-child, .lrow .c { display: none; }
   #controls label select { max-width: 55vw; }
   #left { position: static; width: auto; max-height: none; margin: 8px; overflow: visible; }
   #brand { font-size: 36px; }
