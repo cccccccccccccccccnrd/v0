@@ -24,7 +24,8 @@
   --series-7: #000000;
   --other: #6d6f7c;
   --radius: 12px;
-  --shadow: 0 0 0.1em rgb(255 255 255 / 0.75), 0 0 2em rgb(0 0 255 / 0.07), 0 0 100em rgb(0 0 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  /* No white edge glow (user request 2026-12-08): section borders read as 1px, like the buttons. */
+  --shadow: 0 0 2em rgb(0 0 255 / 0.07), 0 0 100em rgb(0 0 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.12);
   font: 12px/1.4 Arial, Helvetica, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -180,8 +181,9 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
   -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
   border-left: 1px solid var(--glass-edge); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.06), -2em 0 6em rgb(0 0 255 / 0.04);
 }
-.search span { display: block; color: var(--ink-2); margin-bottom: 4px; }
-.search input { width: 100%; cursor: text; }
+/* Search (user request 2026-12-08): a plain full-width rectangle, no title above it. */
+.search { display: block; }
+.search input { display: block; width: 100%; cursor: text; border-radius: 0; padding: 7px 10px; min-height: 32px; }
 .search input:focus { outline: none; }
 .search input::placeholder { color: var(--ink-3); }
 #summary { margin: 0; color: var(--ink-2); }
