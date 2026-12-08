@@ -925,12 +925,16 @@ function renderFacets() {
 // rows on screen (plus a few) exist in the page, so 200k+ rows scroll smoothly and load only the thumbnails in view.
 // Approximate uploads (only a relative age known) sort by the middle of their range; missing values always go last.
 const uploadKey = (d) => Number.isFinite(d.upload) ? d.upload : d.approx ? (d.approx.lo + d.approx.hi) / 2 : NaN
+// Age when found (user request 2026-12-08): found time minus upload time; an approximate upload uses the middle of its range.
+const ageKey = (d) => d.found ? d.found - uploadKey(d) : NaN
 const titleKey = (d) => d.title.toLowerCase(), channelKey = (d) => (d.channel || '').toLowerCase()
 const SORTS = {
   newest: { label: 'Newest upload', key: uploadKey, dir: -1, col: 'upload' },
   oldest: { label: 'Oldest upload', key: uploadKey, dir: 1, col: 'upload' },
   found: { label: 'Recently found', key: (d) => d.found || NaN, dir: -1, col: 'found' },
   foundOld: { label: 'First found', key: (d) => d.found || NaN, dir: 1, col: 'found' },
+  ageOld: { label: 'Oldest when found', key: ageKey, dir: -1, col: 'age' },
+  ageYoung: { label: 'Youngest when found', key: ageKey, dir: 1, col: 'age' },
   title: { label: 'Title A–Z', key: titleKey, dir: 1, col: 'title' },
   titleZ: { label: 'Title Z–A', key: titleKey, dir: -1, col: 'title' },
   channel: { label: 'Channel A–Z', key: channelKey, dir: 1, col: 'channel' },
@@ -976,7 +980,10 @@ function listRow(d) {
   const channel = pick('c', d.channel || 'unknown channel', `Show only ${d.channel}`, 'channel', d.channel)
   // When the video entered the archive (user request 2026-12-08); the exact time in UTC on hover.
   const found = el('div', 'u', formatDate(d.found)); if (d.found) found.title = 'Found ' + new Date(d.found).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
-  row.append(img, t, u, len, found, channel)
+  const a = ageKey(d), age = el('div', 'n', Number.isFinite(a) ? (Number.isFinite(d.upload) ? '' : '≈ ') + ageLabel(Math.max(0, a) / DAY) : '–')
+  age.title = 'Age when found'
+  // Order (user request 2026-12-08): uploaded, found, age, then length just before the channel.
+  row.append(img, t, u, found, age, len, channel)
   row.addEventListener('click', () => select(d.i))
   row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
   return row
