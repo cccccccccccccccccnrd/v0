@@ -68,6 +68,8 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY,n INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS feed_floors(channel_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS thumbs(video_id TEXT PRIMARY KEY, look TEXT NOT NULL, checked_at INTEGER NOT NULL) STRICT;
+    -- User request 2026-12-08: stored thumbnail files (size '' = none exists any more), see thumbstore.ts.
+    CREATE TABLE IF NOT EXISTS thumb_files(video_id TEXT PRIMARY KEY, size TEXT NOT NULL, bytes INTEGER NOT NULL, stored_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS age_backfill(channel_id TEXT PRIMARY KEY, filled INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS retired_searches(key TEXT PRIMARY KEY, term TEXT NOT NULL, window TEXT NOT NULL, runs INTEGER NOT NULL, retired_at INTEGER NOT NULL) STRICT;
     INSERT OR IGNORE INTO counters SELECT 'task:'||kind,count(*) FROM tasks GROUP BY kind;
@@ -506,6 +508,20 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     },
     saveLook(id: string, look: string, now = Date.now()) {
       db.prepare('INSERT INTO thumbs VALUES(?,?,?) ON CONFLICT(video_id) DO UPDATE SET look=excluded.look,checked_at=excluded.checked_at').run(id, look, now)
+    },
+    // User request 2026-12-08: videos whose largest thumbnail is not stored yet, newest finds first.
+    thumbFilesPending(limit = 50) {
+      return (db.prepare(`SELECT video_id FROM videos WHERE NOT EXISTS(SELECT 1 FROM thumb_files WHERE thumb_files.video_id=videos.video_id)
+        ORDER BY found_at DESC,video_id DESC LIMIT ?`).all(limit) as { video_id: string }[]).map((r) => r.video_id)
+    },
+    thumbFilesPendingCount() {
+      return (db.prepare('SELECT count(*) AS n FROM videos WHERE NOT EXISTS(SELECT 1 FROM thumb_files WHERE thumb_files.video_id=videos.video_id)').get() as { n: number }).n
+    },
+    saveThumbFile(id: string, size: string, bytes: number, now = Date.now()) {
+      db.prepare('INSERT INTO thumb_files VALUES(?,?,?,?) ON CONFLICT(video_id) DO UPDATE SET size=excluded.size,bytes=excluded.bytes,stored_at=excluded.stored_at').run(id, size, bytes, now)
+    },
+    thumbFileStats() {
+      return db.prepare(`SELECT size, count(*) AS videos, sum(bytes) AS bytes FROM thumb_files GROUP BY size ORDER BY bytes DESC`).all() as { size: string, videos: number, bytes: number }[]
     },
     // User request 2026-12-02: channels whose hints have neither an upload date nor a relative age label, not yet re-read.
     undatedHintChannels() {

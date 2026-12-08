@@ -42,6 +42,10 @@ export function config(env = process.env) {
     thumbInterval: number('THUMB_INTERVAL_MS', 500, 0, 3_600_000),
     // User request 2026-12-02: one channel /videos re-read per interval gives old undated hints their relative age; 0 turns it off.
     ageInterval: number('AGE_BACKFILL_INTERVAL_MS', 6000, 0, 3_600_000),
+    // User request 2026-12-08: store the largest thumbnail of every archived video; at most one image request per interval
+    // (5 a second by default; 0 turns it off). It waits while the data disk has less than the floor free.
+    thumbStoreInterval: number('THUMB_STORE_INTERVAL_MS', 200, 0, 3_600_000),
+    thumbStoreMinFreeGb: number('THUMB_STORE_MIN_FREE_GB', 15, 1, 10_000),
     ffmpeg: env.FFMPEG || 'ffmpeg',
     // User request 2026-11-21: bake the dashboard snapshot (clusters + slim rows) every hour at :00 (slots are multiples since the epoch); 0 turns it off.
     snapshotInterval: number('SNAPSHOT_INTERVAL_MS', 3_600_000, 0, 86_400_000)

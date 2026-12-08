@@ -9,6 +9,7 @@ import { runWorkers, seedFile } from './crawler.ts'
 import { createApp } from './server.ts'
 import { runThumbs } from './thumbs.ts'
 import { runAgeBackfill } from './ages.ts'
+import { runThumbStore } from './thumbstore.ts'
 import { startBaking } from './bake.ts'
 
 const cfg = config()
@@ -60,6 +61,7 @@ async function crawl() {
 }
 const workers = crawl()
 const thumbJob = runThumbs(store, cfg, controller.signal).catch((error) => { log('thumbs_error', { error: String(error) }) })
+const thumbStoreJob = runThumbStore(store, cfg, controller.signal).catch((error) => { log('thumb_store_error', { error: String(error) }) })
 // User request 2026-12-02: relative ages for old undated hints, one channel page per AGE_BACKFILL_INTERVAL_MS through the same paced fetcher.
 const ageJob = createProvider(fetcher, cfg.pages, store.isVerified, name => store.measure(name, requestContext.getStore()?.sourceKey), (channelId, floor) => store.setFeedFloor(channelId, floor))
   .then((provider) => runAgeBackfill(store, provider, cfg, controller.signal)).catch((error) => { log('age_backfill_error', { error: String(error) }) })
@@ -72,7 +74,7 @@ function shutdown() {
     stopping()
     controller.abort()
     clearInterval(beat); clearInterval(stats); clearInterval(maintenance)
-    await Promise.allSettled([workers, thumbJob, ageJob, bakeJob, new Promise<void>((resolve) => server.close(() => resolve()))])
+    await Promise.allSettled([workers, thumbJob, thumbStoreJob, ageJob, bakeJob, new Promise<void>((resolve) => server.close(() => resolve()))])
     store.close()
   })()
   return ending
