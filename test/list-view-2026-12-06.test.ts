@@ -52,11 +52,11 @@ test('List is the first view; Meaning and Visual are hidden; hints are marked in
   assert.match(js, /if \(!d\.verified\) \{ const tag = el\('span', 'tag', 'hint'\)/)
 })
 
-test('the list sorts by length, writing system, channel size and search term (user request 2026-12-06)', () => {
+test('the list sorts by length; writing system, channel size and search term columns removed (user request 2026-12-08)', () => {
   assert.deepEqual([...listIds(docs, null, 'longest', 'all')], [1, 0, 2, 3])
-  assert.deepEqual([...listIds(docs, null, 'script', 'all')], [1, 0, 2, 3])
-  assert.deepEqual([...listIds(docs, null, 'bigChannel', 'all')], [1, 0, 2, 3])
-  assert.deepEqual([...listIds(docs, null, 'smallChannel', 'all')], [0, 1, 2, 3])
-  assert.deepEqual([...listIds(docs, null, 'term', 'all')], [0, 1, 2, 3])
-  for (const col of ['duration', 'script', 'size', 'term']) assert.match(html, new RegExp(`data-sort="${col}"`))
+  assert.deepEqual([...listIds(docs, null, 'shortest', 'all')], [0, 1, 2, 3])
+  for (const col of ['upload', 'duration', 'channel']) assert.match(html, new RegExp(`data-sort="${col}"`))
+  for (const col of ['script', 'size', 'term']) assert.doesNotMatch(html, new RegExp(`data-sort="${col}"`))
+  const sorts = js.slice(js.indexOf('const SORTS = {'), js.indexOf('const SHOWS'))
+  for (const name of ['script', 'bigChannel', 'term']) assert.doesNotMatch(sorts, new RegExp(`^  ${name}: `, 'm'))
 })
