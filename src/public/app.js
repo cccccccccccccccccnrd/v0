@@ -319,7 +319,7 @@ function draw() {
 
   // Every video is its thumbnail (user request 2026-11-20). Matches are drawn on top; the rest are faint.
   const tw = thumbWidth(), th = tw * 9 / 16
-  const off = [], on = []
+  let off = [], on = []
   const m = tw
   // Drawn in a fixed shuffled order, not archive order (user report 2026-12-06): where archive order followed the layout,
   // each thumbnail covered most of the one drawn before it, and that part of a cluster showed only thin slivers.
@@ -332,6 +332,9 @@ function draw() {
     if (x < -m || y < -m || x > width + m || y > height + m) continue
     ;(!state.matched || state.matched[d.i] ? on : off).push(d.i)
   }
+  // Only thumbnails not fully covered by ones drawn above them (user report 2026-12-08: zooming lagged badly).
+  const grid = coverGrid(width, height, tw, th)
+  on = uncovered(on, grid, tw, th); off = uncovered(off, grid, tw, th)
   ctx.globalAlpha = 0.12
   drawThumbs(off, tw, th, false)
   ctx.globalAlpha = 1
@@ -364,14 +367,14 @@ function draw() {
 
 // User requests 2026-11-20: every video is drawn as its thumbnail, without frame or rounded corners, and the size
 // grows with the zoom like the dots used to, but more slowly, so zooming in still spreads them apart.
-// Small sizes draw the 4×4 colour fingerprint from /api/videos ("look") out of one atlas; larger sizes load the real image
+// Small sizes draw the 4×4 colour fingerprint from /api/videos ("look") out of one atlas (in pages since 2026-12-08); larger sizes load the real image
 // for at most MAX_THUMBS matches on screen.
 // User requests 2026-11-21: real thumbnails load earlier: at any size, once at most MAX_THUMBS matches are on screen.
 // User request 2026-12-05: the page loaded thousands of real thumbnails drawn only a few pixels wide (while the archive
 // was still arriving, the first rows fit under the old 3,000 cap), and zoomed in it loaded none, because clusters overlap so
 // densely that 20,000 sit "on screen" at 40 px. Now real images load from REAL_FROM px wide, only for thumbnails that are
 // on top in their own thumbnail-sized spot of the screen, and for at most MAX_THUMBS of those, nearest the middle first.
-const MAX_THUMBS = 1500, REAL_FROM = 24, CELL = 6
+const MAX_THUMBS = 1500, REAL_FROM = 24, CELL = 4
 // User request 2026-11-22: the 2026-11-21 "grow into free space" sizing jumped around when zoomed in close (it took the
 // median gap of whatever was on screen). Removed. Second request the same day ("the thumbnails dont stay big. i want that at
 // some zoom level thumbnails stop scaling"): thumbnails now grow with the zoom (linear, like the map itself) from 9 px at the
@@ -396,6 +399,34 @@ function shuffledOrder(n) {
   let s = 11; for (let k = n - 1; k > 0; k--) { s = s * 16807 % 2147483647; const j = s % (k + 1), t = o[k]; o[k] = o[j]; o[j] = t }
   return o
 }
+// User report 2026-12-08 ("zooming in laggs very intensly"): in the dense middle of the map 70,000 to 245,000 thumbnails
+// sit on screen at once, stacked on top of each other, and every one was drawn each frame, most of them completely
+// hidden. Measured in headless Chrome, zooming in, nearly all the time went into drawImage. Now a coarse grid (cells a
+// third of a thumbnail) records where the screen is already covered, walking from the topmost thumbnail down: a
+// thumbnail marks the cells lying wholly inside it, and is skipped when every cell it touches is already marked, so only
+// thumbnails that are fully hidden are dropped. Matches are checked first, as they are drawn on top.
+function coverGrid(width, height, tw, th) {
+  const cw = Math.max(1, tw / 3), ch = Math.max(1, th / 3), cols = Math.ceil(width / cw), rows = Math.ceil(height / ch)
+  return { cw, ch, cols, rows, cells: new Uint8Array(cols * rows) }
+}
+function uncovered(ids, grid, tw, th) {
+  const { cw, ch, cols, rows, cells } = grid, keep = []
+  for (let k = ids.length - 1; k >= 0; k--) {
+    const i = ids[k], l = sx(state.pos[i * 2]) - tw / 2, t = sy(state.pos[i * 2 + 1]) - th / 2
+    // Cells the thumbnail touches (clipped to the screen; anything off screen counts as covered).
+    const x0 = Math.max(0, Math.floor(l / cw)), x1 = Math.min(cols - 1, Math.ceil((l + tw) / cw) - 1)
+    const y0 = Math.max(0, Math.floor(t / ch)), y1 = Math.min(rows - 1, Math.ceil((t + th) / ch) - 1)
+    let seen = false
+    for (let y = y0; y <= y1 && !seen; y++) for (let x = x0, r = y * cols; x <= x1; x++) if (!cells[r + x]) { seen = true; break }
+    if (!seen) continue
+    keep.push(i)
+    // Cells wholly inside the thumbnail are now covered.
+    const fx0 = Math.max(0, Math.ceil(l / cw)), fx1 = Math.min(cols - 1, Math.floor((l + tw) / cw) - 1)
+    const fy0 = Math.max(0, Math.ceil(t / ch)), fy1 = Math.min(rows - 1, Math.floor((t + th) / ch) - 1)
+    for (let y = fy0; y <= fy1; y++) cells.fill(1, y * cols + fx0, y * cols + fx1 + 1)
+  }
+  return keep.reverse()
+}
 function drawFlat(ids, tw, th) {
   const start = new Uint32Array(4097)
   for (const i of ids) start[flatBin[i] + 1]++
@@ -410,27 +441,38 @@ function drawFlat(ids, tw, th) {
   }
 }
 
-let atlas = null
+// User report 2026-12-08 (zooming lagged): at 225k videos the atlas of 6×6 cells had grown to 1536×5886 px (36 MB), and
+// above about 32 MB Chrome no longer keeps a canvas used as an image source on the GPU: measured in the page, 40,000
+// fingerprint draws took 1.9 s from it and 45 ms from a smaller copy. Splitting it into pages did not help, because the
+// shuffled draw order switches between pages on almost every draw (3 pages interleaved: 1.3 s for 40,000 draws).
+// So cells are now 4×4, just the fingerprint, and drawn from half a pixel inside the cell, so smoothing never reaches a
+// neighbour: 1024×3520 px (14 MB) for 225k videos, one canvas up to PER_PAGE videos; past that a second page.
+const ATLAS_COLS = 256, ATLAS_ROWS = 1536, PER_PAGE = ATLAS_COLS * ATLAS_ROWS
+let atlas = null // pages: one canvas per PER_PAGE videos, at most 1024×6144 px (25 MB) each
 function buildAtlas() {
-  // One 6×6 cell per video: the 4×4 fingerprint with its edge repeated, so smoothing never bleeds into a neighbour.
-  const cols = 256, rows = Math.ceil(state.docs.length / cols)
-  atlas = document.createElement('canvas'); atlas.width = cols * CELL; atlas.height = Math.max(1, rows * CELL)
-  const g = atlas.getContext('2d'), img = g.createImageData(atlas.width, atlas.height), px = img.data
+  const cols = ATLAS_COLS, pages = [], data = []
+  for (let start = 0; start < Math.max(1, state.docs.length); start += PER_PAGE) {
+    const c = document.createElement('canvas'), rows = Math.ceil(Math.min(PER_PAGE, state.docs.length - start) / cols)
+    c.width = cols * CELL; c.height = Math.max(1, rows * CELL)
+    const g = c.getContext('2d'); pages.push(c); data.push({ g, img: g.createImageData(c.width, c.height) })
+  }
   flatBin = new Uint16Array(state.docs.length)
   for (const d of state.docs) {
-    const ox = (d.i % cols) * CELL, oy = Math.floor(d.i / cols) * CELL
+    const j = d.i % PER_PAGE, px = data[(d.i / PER_PAGE) | 0].img.data, width = cols * CELL
+    const ox = (j % cols) * CELL, oy = Math.floor(j / cols) * CELL
     const bin = typeof d.lookRaw === 'string' && d.lookRaw.length === 64 ? atob(d.lookRaw.replaceAll('-', '+').replaceAll('_', '/')) : null
     let r = 40, gr = 42, b = 52
     if (bin) { r = gr = b = 0; for (let c = 0; c < 16; c++) { r += bin.charCodeAt(c * 3); gr += bin.charCodeAt(c * 3 + 1); b += bin.charCodeAt(c * 3 + 2) } r /= 16; gr /= 16; b /= 16 }
     flatBin[d.i] = (Math.round(r / 17) << 8) | (Math.round(gr / 17) << 4) | Math.round(b / 17)
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
-      const c = Math.min(3, Math.max(0, y - 1)) * 4 + Math.min(3, Math.max(0, x - 1)), p = ((oy + y) * atlas.width + ox + x) * 4
+      const c = y * 4 + x, p = ((oy + y) * width + ox + x) * 4
       if (bin) { px[p] = bin.charCodeAt(c * 3); px[p + 1] = bin.charCodeAt(c * 3 + 1); px[p + 2] = bin.charCodeAt(c * 3 + 2) }
       else { px[p] = 40; px[p + 1] = 42; px[p + 2] = 52 }
       px[p + 3] = 255
     }
   }
-  g.putImageData(img, 0, 0)
+  for (const { g, img } of data) g.putImageData(img, 0, 0)
+  atlas = pages
 }
 // Real thumbnails (user request 2026-12-05): the smallest image that stays sharp, default.jpg (120×90) up to 120 device
 // pixels wide, mqdefault.jpg (320×180) above. Downloads go through a queue: at most MAX_LOADING at once, nearest the
@@ -493,7 +535,7 @@ function drawThumbs(ids, tw, th, real) {
     if (img) {
       if (img.naturalHeight / img.naturalWidth > 0.7) ctx.drawImage(img, 0, img.naturalHeight * 0.125, img.naturalWidth, img.naturalHeight * 0.75, l, t, tw, th)
       else ctx.drawImage(img, l, t, tw, th)
-    } else if (atlas) ctx.drawImage(atlas, (i % cols) * CELL + 1, Math.floor(i / cols) * CELL + 1, 4, 4, l, t, tw, th)
+    } else if (atlas) { const j = i % PER_PAGE; ctx.drawImage(atlas[(i / PER_PAGE) | 0], (j % cols) * CELL + 0.5, Math.floor(j / cols) * CELL + 0.5, 3, 3, l, t, tw, th) }
   }
 }
 
