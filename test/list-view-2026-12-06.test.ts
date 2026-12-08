@@ -55,7 +55,8 @@ test('List is the first view; Meaning and Visual are hidden; hints are marked in
 test('the list sorts by length; writing system, channel size and search term columns removed (user request 2026-12-08)', () => {
   assert.deepEqual([...listIds(docs, null, 'longest', 'all')], [1, 0, 2, 3])
   assert.deepEqual([...listIds(docs, null, 'shortest', 'all')], [0, 1, 2, 3])
-  for (const col of ['upload', 'duration', 'channel']) assert.match(html, new RegExp(`data-sort="${col}"`))
+  for (const col of ['upload', 'duration', 'found', 'channel']) assert.match(html, new RegExp(`data-sort="${col}"`))
+  assert.match(js, /row\.append\(img, t, u, len, found, channel\)/)
   for (const col of ['script', 'size', 'term']) assert.doesNotMatch(html, new RegExp(`data-sort="${col}"`))
   const sorts = js.slice(js.indexOf('const SORTS = {'), js.indexOf('const SHOWS'))
   for (const name of ['script', 'bigChannel', 'term']) assert.doesNotMatch(sorts, new RegExp(`^  ${name}: `, 'm'))

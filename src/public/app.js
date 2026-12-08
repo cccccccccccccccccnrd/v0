@@ -929,8 +929,8 @@ const titleKey = (d) => d.title.toLowerCase(), channelKey = (d) => (d.channel ||
 const SORTS = {
   newest: { label: 'Newest upload', key: uploadKey, dir: -1, col: 'upload' },
   oldest: { label: 'Oldest upload', key: uploadKey, dir: 1, col: 'upload' },
-  found: { label: 'Recently found', key: (d) => d.found || NaN, dir: -1 },
-  foundOld: { label: 'First found', key: (d) => d.found || NaN, dir: 1 },
+  found: { label: 'Recently found', key: (d) => d.found || NaN, dir: -1, col: 'found' },
+  foundOld: { label: 'First found', key: (d) => d.found || NaN, dir: 1, col: 'found' },
   title: { label: 'Title A–Z', key: titleKey, dir: 1, col: 'title' },
   titleZ: { label: 'Title Z–A', key: titleKey, dir: -1, col: 'title' },
   channel: { label: 'Channel A–Z', key: channelKey, dir: 1, col: 'channel' },
@@ -974,7 +974,9 @@ function listRow(d) {
   }
   const len = el('div', 'n', d.seconds ? formatDuration(d.seconds) : '–')
   const channel = pick('c', d.channel || 'unknown channel', `Show only ${d.channel}`, 'channel', d.channel)
-  row.append(img, t, u, len, channel)
+  // When the video entered the archive (user request 2026-12-08); the exact time in UTC on hover.
+  const found = el('div', 'u', formatDate(d.found)); if (d.found) found.title = 'Found ' + new Date(d.found).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  row.append(img, t, u, len, found, channel)
   row.addEventListener('click', () => select(d.i))
   row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
   return row
