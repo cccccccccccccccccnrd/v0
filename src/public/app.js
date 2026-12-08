@@ -964,9 +964,10 @@ function listRow(d) {
   const row = el('div', 'lrow'); row.setAttribute('role', 'listitem'); row.tabIndex = 0
   const img = el('img'); img.alt = ''; img.decoding = 'async'; img.src = `https://i.ytimg.com/vi/${d.id}/default.jpg`
   const t = el('div', 't'); t.title = d.title
+  // The title shortens with "…" on its own, so the hint tag after it (user request 2026-12-08) always stays in view.
+  t.append(el('span', 'tt', d.title || 'Untitled'))
   // Hints are only "looked like zero once": always marked, never shown as verified.
   if (!d.verified) { const tag = el('span', 'tag', 'hint'); tag.title = 'Unverified: looked like zero views once'; t.append(tag) }
-  t.append(d.title || 'Untitled')
   const u = el('div', 'u', listDate(d)); u.title = 'Uploaded ' + uploadedText(d)
   // The channel filters the list when clicked, like the facets on the right.
   // User request 2026-12-08: writing system, channel size and search term columns removed again.

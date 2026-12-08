@@ -147,11 +147,12 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 .lrow.current { background: rgb(255 255 255 / 0.08); color: var(--ink); }
 .lrow img { width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 0; display: block; }
 .lrow .t, .lrow .c, .lrow .u, .lrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lrow .t { color: var(--ink); }
+.lrow .t { color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.lrow .t .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .lrow .u, .lrow .n { font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .lrow .c { justify-self: start; max-width: 100%; border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; border-radius: 0; color: var(--ink-2); text-align: left; }
 .lrow .c:hover { color: var(--ink); text-decoration: underline; box-shadow: none; }
-.lrow .tag { display: inline-block; margin-right: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-3); font-size: 10px; vertical-align: 1px; }
+.lrow .tag { display: inline-block; flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-3); font-size: 10px; vertical-align: 1px; }
 .list-empty { padding: 16px 10px; color: var(--ink-3); margin: 0; }
 
 #legend { display: flex; flex-direction: column; gap: 1px; max-height: 38vh; overflow: auto; margin-top: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
