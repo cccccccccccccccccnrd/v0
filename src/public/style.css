@@ -247,8 +247,8 @@ body.panel-busy, body.panel-busy * { user-select: none; }
    stuck to the top and staying there while the panel scrolls (solid backing so the lists pass underneath). */
 .search { display: block; position: sticky; top: 0; z-index: 2; margin: 0 -14px; background: #000; flex: none; }
 /* Taller, no gloss, and a bottom line as quiet as the other dividers (user request 2026-12-08). */
-.search input { display: block; width: 100%; cursor: text; border-radius: 0; border-width: 0 0 1px; padding: 18px 14px; min-height: 64px; background: none; font-size: 18px; }
-/* Bigger: taller and larger text (user request 2026-12-11; was 48 px high, 12 px text). */
+.search input { display: block; width: 100%; cursor: text; border-radius: 0; border-width: 0 0 1px; padding: 11px 14px; min-height: 48px; background: none; font-size: 18px; }
+/* Larger text (user request 2026-12-11: 18 px, was 12); 48 px high (64 px on 2026-12-11, lowered again on user request 2026-12-12). */
 .search input, .search input:hover { border-color: var(--line); }
 .search input:focus { border-color: var(--glass-edge); }
 /* No border on top or sides (user request 2026-12-08): no inset highlight or glow either, only the bottom line. */
