@@ -68,15 +68,16 @@ select {
 }
 select option { background: #000018; color: var(--ink); }
 ::selection { color: white; background: rgb(0 0 255 / 0.99); }
-/* Scrollbars everywhere (user requests 2026-12-11): the same 12 px vertical and horizontal, a hairline-edged track, and a plain
+/* Scrollbars everywhere (user requests 2026-12-11): the same width vertical and horizontal, a hairline-edged track, and a plain
    rectangular thumb in 20 % white across the full width. Chrome only uses these ::-webkit-scrollbar rules while
    scrollbar-width and scrollbar-color stay auto; Firefox, which has no such pseudo-elements, gets the standard properties. */
-::-webkit-scrollbar { width: 12px; height: 12px; }
+/* 6 px (user request 2026-12-12: thinner; was 12). */
+::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: rgb(255 255 255 / 0.025); }
 ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--line); }
 ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--line); }
 /* The thumb fills the bar's full width (user request 2026-12-12). */
-::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.2); border: 0; border-radius: 0; min-height: 40px; min-width: 40px; }
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.2); border: 0; border-radius: 0; min-height: 30px; min-width: 30px; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.35); }
 ::-webkit-scrollbar-thumb:active { background-color: rgb(255 255 255 / 0.5); }
 ::-webkit-scrollbar-corner { background: transparent; }
@@ -193,9 +194,9 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 .col-grip:hover::before, .col-grip.on::before { background: var(--aqua); }
 #list.sized #list-head, #list.sized .lrow { grid-template-columns: var(--cols); }
 #list-body { flex: 1; overflow-y: scroll; position: relative; outline: none; }
-/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 12 px on its right so its
+/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 6 px on its right so its
    columns stay over the rows. */
-#list-head { padding-right: 22px; }
+#list-head { padding-right: 16px; }
 #list-rows { position: relative; }
 .lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
 .lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
