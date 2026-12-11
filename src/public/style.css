@@ -80,7 +80,9 @@ select option { background: #000018; color: var(--ink); }
   position: absolute; top: 10px; left: 10px; width: 260px; max-height: calc(100% - 20px); overflow: auto;
   display: flex; flex-direction: column; gap: 10px; padding: 2px;
 }
-#brand { margin: 0; font: normal 44px/1 Sharp, monospace; letter-spacing: 0; }
+/* Logo text "?v=0" (user request 2026-12-11): 32 px, so its four wide characters are exactly the 256 px inside the left column
+   (320 px at 40 px); no wrap, since a line may break after "?". */
+#brand { margin: 0; font: normal 32px/1 Sharp, monospace; letter-spacing: 0; white-space: nowrap; }
 #brand a {
   display: inline-block; text-decoration: none; opacity: 1; color: #fff;
   background: linear-gradient(180deg, #ffffff 0%, #e9ebf5 44%, #9a9db4 50%, #c9cbe0 78%, #ffffff 100%);
