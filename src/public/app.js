@@ -928,6 +928,7 @@ const uploadKey = (d) => Number.isFinite(d.upload) ? d.upload : d.approx ? (d.ap
 // Age when found (user request 2026-12-08): found time minus upload time; an approximate upload uses the middle of its range.
 const ageKey = (d) => d.found ? d.found - uploadKey(d) : NaN
 const titleKey = (d) => d.title.toLowerCase(), channelKey = (d) => (d.channel || '').toLowerCase()
+const meaningKey = (d) => state.map && d.m?.text >= 0 ? CATS.meaning.key(d).toLowerCase() : ''
 const SORTS = {
   newest: { label: 'Newest upload', key: uploadKey, dir: -1, col: 'upload' },
   oldest: { label: 'Oldest upload', key: uploadKey, dir: 1, col: 'upload' },
@@ -939,6 +940,9 @@ const SORTS = {
   titleZ: { label: 'Title Z–A', key: titleKey, dir: -1, col: 'title' },
   channel: { label: 'Channel A–Z', key: channelKey, dir: 1, col: 'channel' },
   channelZ: { label: 'Channel Z–A', key: channelKey, dir: -1, col: 'channel' },
+  // Meaning cluster column (user request 2026-12-11); videos not on the map yet sort last.
+  meaning: { label: 'Meaning cluster A–Z', key: meaningKey, dir: 1, col: 'meaning' },
+  meaningZ: { label: 'Meaning cluster Z–A', key: meaningKey, dir: -1, col: 'meaning' },
   longest: { label: 'Longest', key: (d) => d.seconds || NaN, dir: -1, col: 'duration' },
   shortest: { label: 'Shortest', key: (d) => d.seconds || NaN, dir: 1, col: 'duration' }
 }
@@ -984,7 +988,10 @@ function listRow(d) {
   const a = ageKey(d), age = el('div', 'n', Number.isFinite(a) ? (Number.isFinite(d.upload) ? '' : '≈ ') + ageLabel(Math.max(0, a) / DAY) : '–')
   age.title = 'Age when found'
   // Order (user request 2026-12-08): uploaded, found, age, then length just before the channel.
-  row.append(img, t, u, found, age, len, channel)
+  // Meaning cluster last (user request 2026-12-11); clicking it filters the list to that cluster.
+  const onMap = state.map && d.m?.text >= 0, cluster = onMap ? CATS.meaning.key(d) : ''
+  const meaning = pick('c m', onMap ? cluster : '–', `Show only ${cluster}`, 'meaning', cluster)
+  row.append(img, t, u, found, age, len, channel, meaning)
   row.addEventListener('click', () => select(d.i))
   row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
   return row
