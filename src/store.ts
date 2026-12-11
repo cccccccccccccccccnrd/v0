@@ -69,7 +69,7 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     CREATE TABLE IF NOT EXISTS feed_floors(channel_id TEXT PRIMARY KEY, floor INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS thumbs(video_id TEXT PRIMARY KEY, look TEXT NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     -- User request 2026-12-08: stored thumbnail files (size '' = none exists any more), see thumbstore.ts.
-    CREATE TABLE IF NOT EXISTS thumb_files(video_id TEXT PRIMARY KEY, size TEXT NOT NULL, bytes INTEGER NOT NULL, stored_at INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS thumb_files(video_id TEXT PRIMARY KEY, size TEXT NOT NULL, bytes INTEGER NOT NULL, stored_at INTEGER NOT NULL, type TEXT NOT NULL DEFAULT 'jpg') STRICT;
     CREATE TABLE IF NOT EXISTS age_backfill(channel_id TEXT PRIMARY KEY, filled INTEGER NOT NULL, checked_at INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS retired_searches(key TEXT PRIMARY KEY, term TEXT NOT NULL, window TEXT NOT NULL, runs INTEGER NOT NULL, retired_at INTEGER NOT NULL) STRICT;
     INSERT OR IGNORE INTO counters SELECT 'task:'||kind,count(*) FROM tasks GROUP BY kind;
@@ -91,6 +91,8 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     UPDATE tasks SET priority=10 WHERE kind='search' AND priority!=10;
     PRAGMA user_version=2;
   `)
+    // 2026-12-11: stored thumbnails record their file type (some are PNG or WebP).
+    if (!db.prepare('PRAGMA table_info(thumb_files)').all().some((c) => c.name === 'type')) db.exec("ALTER TABLE thumb_files ADD COLUMN type TEXT NOT NULL DEFAULT 'jpg'")
     // User decision 2026-11-22: searches are ranked by the verified finds of the channels they led to ("root yield").
     // Older databases get the column, filled from the last seven days of root_verified_zero.
     if (!db.prepare('PRAGMA table_info(tasks)').all().some((c) => c.name === 'root_yield')) {
@@ -517,9 +519,11 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
     thumbFilesPendingCount() {
       return (db.prepare('SELECT count(*) AS n FROM videos WHERE NOT EXISTS(SELECT 1 FROM thumb_files WHERE thumb_files.video_id=videos.video_id)').get() as { n: number }).n
     },
-    saveThumbFile(id: string, size: string, bytes: number, now = Date.now()) {
-      db.prepare('INSERT INTO thumb_files VALUES(?,?,?,?) ON CONFLICT(video_id) DO UPDATE SET size=excluded.size,bytes=excluded.bytes,stored_at=excluded.stored_at').run(id, size, bytes, now)
+    saveThumbFile(id: string, size: string, bytes: number, type = 'jpg', now = Date.now()) {
+      db.prepare('INSERT INTO thumb_files(video_id,size,bytes,stored_at,type) VALUES(?,?,?,?,?) ON CONFLICT(video_id) DO UPDATE SET size=excluded.size,bytes=excluded.bytes,stored_at=excluded.stored_at,type=excluded.type').run(id, size, bytes, now, type)
     },
+    /** Forgets every video recorded without a stored thumbnail, so the job tries it again. */
+    clearEmptyThumbFiles() { return Number(db.prepare("DELETE FROM thumb_files WHERE size=''").run().changes) },
     thumbFileStats() {
       return db.prepare(`SELECT size, count(*) AS videos, sum(bytes) AS bytes FROM thumb_files GROUP BY size ORDER BY bytes DESC`).all() as { size: string, videos: number, bytes: number }[]
     },
