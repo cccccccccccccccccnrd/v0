@@ -71,8 +71,8 @@ select option { background: #000018; color: var(--ink); }
 /* Scrollbars everywhere (user requests 2026-12-11): the same width vertical and horizontal, a hairline-edged track, and a plain
    rectangular thumb in 20 % white across the full width. Chrome only uses these ::-webkit-scrollbar rules while
    scrollbar-width and scrollbar-color stay auto; Firefox, which has no such pseudo-elements, gets the standard properties. */
-/* 6 px (user request 2026-12-12: thinner; was 12). */
-::-webkit-scrollbar { width: 6px; height: 6px; }
+/* 8 px (user requests 2026-12-12: thinner than 12, then a little wider than 6). */
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: rgb(255 255 255 / 0.025); }
 ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--line); }
 ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--line); }
@@ -137,20 +137,19 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
   background: linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(0 0 0 / 0) 10%), rgb(0 0 0 / 0.55);
   border: 1px solid var(--glass-edge); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
 }
-/* Columns: thumbnail, title, uploaded, found, age, length, channel (user requests 2026-12-06 and 2026-12-08; writing system, channel size and
-   search term removed again). Each fixed column fits its heading plus the sort chevron, with 14 px gaps, so a sorted heading's chevron stays clear of the next heading. */
-#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(160px, 3fr) 92px 92px 62px 66px minmax(80px, 0.8fr) minmax(100px, 1fr); gap: 20px; align-items: center; padding: 0 10px; }
+/* Each fixed column fits its heading plus the sort chevron (user requests 2026-12-06 and 2026-12-08; writing system, channel size and
+   search term removed again), so a sorted heading's chevron stays clear of the next heading. */
+#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(160px, 3fr) 92px 62px 66px minmax(80px, 0.8fr) minmax(100px, 1fr); gap: 20px; align-items: center; padding: 0 10px; }
 /* 20 px between columns: a heading sits 10 px from the divider on each side, about as far as from the header's top (user request 2026-12-12). */
-/* Meaning cluster as the last column (user request 2026-12-11). When the list is too narrow for every column (the right panel
-   became 560 px the same day), Found and then Age give way first, instead of the right-hand columns being cut off. */
+/* Columns: thumbnail, title, uploaded, age, length, channel, meaning (Found removed again, user request 2026-12-12). On a narrower
+   list the fixed columns get tighter, and below 700 px Age gives way, instead of the right-hand columns being cut off. */
 #list { container: list / inline-size; }
-@container list (max-width: 910px) {
-  #list-head, .lrow { grid-template-columns: 64px minmax(130px, 3fr) 84px 52px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); gap: 20px; }
-  #list-head > :nth-child(4), .lrow > :nth-child(4) { display: none; }
+@container list (max-width: 800px) {
+  #list-head, .lrow { grid-template-columns: 64px minmax(120px, 3fr) 84px 52px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); }
 }
-@container list (max-width: 730px) {
+@container list (max-width: 700px) {
   #list-head, .lrow { grid-template-columns: 64px minmax(120px, 3fr) 84px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); }
-  #list-head > :nth-child(5), .lrow > :nth-child(5) { display: none; }
+  #list-head > :nth-child(4), .lrow > :nth-child(4) { display: none; }
 }
 #list-head { height: 32px; border-bottom: 1px solid var(--line); color: var(--ink-3); flex: none; }
 #list-head .h-title { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
@@ -175,9 +174,10 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 .ph-e { right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .ph-s { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .ph-se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
-.ph-w:hover, .ph-e:hover, #panel.sizing-w .ph-w, #panel.sizing-e .ph-e { box-shadow: inset 2px 0 0 var(--aqua); }
-.ph-e:hover, #panel.sizing-e .ph-e { box-shadow: inset -2px 0 0 var(--aqua); }
-.ph-s:hover, #panel.sizing-s .ph-s { box-shadow: inset 0 -2px 0 var(--aqua); }
+/* Resize edges and column dividers light up in 80 % white on hover and while dragging (user request 2026-12-12; was blue). */
+.ph-w:hover, .ph-e:hover, #panel.sizing-w .ph-w, #panel.sizing-e .ph-e { box-shadow: inset 2px 0 0 rgb(255 255 255 / 0.8); }
+.ph-e:hover, #panel.sizing-e .ph-e { box-shadow: inset -2px 0 0 rgb(255 255 255 / 0.8); }
+.ph-s:hover, #panel.sizing-s .ph-s { box-shadow: inset 0 -2px 0 rgb(255 255 255 / 0.8); }
 #panel:not(.floating) .ph-e, #panel:not(.floating) .ph-s, #panel:not(.floating) .ph-se { display: none; }
 #panel.floating {
   position: fixed; z-index: 30; left: var(--px); top: var(--py); width: var(--pw); height: var(--ph);
@@ -191,12 +191,12 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 .col-grip { position: absolute; top: 0; bottom: 0; width: 11px; margin-left: -5px; cursor: col-resize; touch-action: none; z-index: 1; }
 /* Full header height, line to line (user request 2026-12-11). */
 .col-grip::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--line); }
-.col-grip:hover::before, .col-grip.on::before { background: var(--aqua); }
+.col-grip:hover::before, .col-grip.on::before { background: rgb(255 255 255 / 0.8); }
 #list.sized #list-head, #list.sized .lrow { grid-template-columns: var(--cols); }
 #list-body { flex: 1; overflow-y: scroll; position: relative; outline: none; }
-/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 6 px on its right so its
+/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 8 px on its right so its
    columns stay over the rows. */
-#list-head { padding-right: 16px; }
+#list-head { padding-right: 18px; }
 #list-rows { position: relative; }
 .lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
 .lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
@@ -255,6 +255,16 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 /* No border on top or sides (user request 2026-12-08): no inset highlight or glow either, only the bottom line. */
 .search input, .search input:hover, .search input:focus { box-shadow: none; outline: none; }
 .search input::placeholder { color: var(--ink-3); }
+/* The clear button: a round button with a pointer cursor (user request 2026-12-12), a thin white × on a faint disc. The × is two
+   crossed gradient strokes, since the page's CSP allows no image URLs (as for the dropdown chevrons). */
+.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin: 0 0 0 10px; border-radius: 50%; cursor: pointer;
+  background-color: rgb(255 255 255 / 0.14);
+  background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(-45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  background-size: 10px 10px; background-position: center; background-repeat: no-repeat;
+  transition: background-color 120ms;
+}
+.search input::-webkit-search-cancel-button:hover { background-color: rgb(255 255 255 / 0.28); }
 #summary { margin: 0; color: var(--ink-2); }
 #area { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 #area[hidden] { display: none; }
@@ -287,7 +297,8 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
 #detail dd { margin: 0; overflow-wrap: anywhere; }
 
 #facets { display: grid; grid-template-columns: 1fr; gap: 12px; }
-.facet button { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px; gap: 8px; align-items: center; width: 100%; border: 0; border-radius: 8px; background: none; box-shadow: none; padding: 2px 6px; text-align: left; color: var(--ink-2); }
+/* Bars as wide as the titles: title and bar share the row equally (user request 2026-12-12; the bar was a fixed 90 px). */
+.facet button { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1fr) 52px; gap: 8px; align-items: center; width: 100%; border: 0; border-radius: 8px; background: none; box-shadow: none; padding: 2px 6px; text-align: left; color: var(--ink-2); }
 .facet button:hover { color: var(--ink); background: linear-gradient(90deg, rgb(70 70 255 / 0.18), transparent); box-shadow: none; }
 .facet button.more-button { display: block; width: fit-content; margin: 6px auto 0; padding: 4px 12px; text-align: center; color: var(--ink);
   border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--gloss), var(--glass-strong);
@@ -309,7 +320,7 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
   #list { position: relative; inset: auto; height: 70vh; margin: 0 8px; }
   #list-head, .lrow { grid-template-columns: 64px minmax(0, 1fr) 84px 84px; gap: 10px; }
   #list-head > :nth-child(n+5), .lrow > :nth-child(n+5) { display: none; }
-  /* Phones keep their four columns (thumbnail, title, uploaded, found); the narrow-list rule above would hide Found. */
+  /* Phones keep four columns (thumbnail, title, uploaded, age); the narrow-list rule above would hide Age. */
   #list-head > :nth-child(4), .lrow > :nth-child(4) { display: block; }
   #controls label select { max-width: 55vw; }
   #left { position: static; width: auto; max-height: none; margin: 8px; overflow: visible; }

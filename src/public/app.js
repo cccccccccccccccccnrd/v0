@@ -984,14 +984,14 @@ function listRow(d) {
   const len = el('div', 'n', d.seconds ? formatDuration(d.seconds) : '–')
   const channel = pick('c', d.channel || 'unknown channel', `Show only ${d.channel}`, 'channel', d.channel)
   // When the video entered the archive (user request 2026-12-08); the exact time in UTC on hover.
-  const found = el('div', 'u', formatDate(d.found)); if (d.found) found.title = 'Found ' + new Date(d.found).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
   const a = ageKey(d), age = el('div', 'n', Number.isFinite(a) ? (Number.isFinite(d.upload) ? '' : '≈ ') + ageLabel(Math.max(0, a) / DAY) : '–')
   age.title = 'Age when found'
-  // Order (user request 2026-12-08): uploaded, found, age, then length just before the channel.
+  // Order (user request 2026-12-08): uploaded, age, then length just before the channel. Found column removed again (user
+  // request 2026-12-12); sorting by when a video was found stays in the Sort menu.
   // Meaning cluster last (user request 2026-12-11); clicking it filters the list to that cluster.
   const onMap = state.map && d.m?.text >= 0, cluster = onMap ? CATS.meaning.key(d) : ''
   const meaning = pick('c m', onMap ? cluster : '–', `Show only ${cluster}`, 'meaning', cluster)
-  row.append(img, t, u, found, age, len, channel, meaning)
+  row.append(img, t, u, age, len, channel, meaning)
   row.addEventListener('click', () => select(d.i))
   row.addEventListener('keydown', (e) => { if (e.key === 'Enter') select(d.i) })
   return row
@@ -1082,7 +1082,7 @@ function setupPanel() {
 }
 // User request 2026-12-11: dividers in the list header, which resize the column on their left. Widths in localStorage; the
 // last visible column takes the rest of the row; double-click a divider to go back to the automatic widths.
-const COLS_KEY = 'yt0.listCols', COL_DEFAULT = { title: 260, upload: 92, found: 92, age: 62, duration: 66, channel: 120, meaning: 160 }, COL_MIN = { title: 80 }
+const COLS_KEY = 'yt0.listCols', COL_DEFAULT = { title: 260, upload: 92, age: 62, duration: 66, channel: 120, meaning: 160 }, COL_MIN = { title: 80 }
 function setupListColumns() {
   const list = $('list'), head = $('list-head'), cells = [...head.children]
   const key = (c) => c.dataset.sort || c.querySelector('[data-sort]')?.dataset.sort || 'thumb'

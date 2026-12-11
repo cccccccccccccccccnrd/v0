@@ -58,10 +58,12 @@ test('the list sorts by length; writing system, channel size and search term col
   // Age when found = found − upload (approximate uploads by the middle of the range): −295, −91, −199, unknown last.
   assert.deepEqual([...listIds(docs, null, 'ageOld', 'all')], [1, 2, 0, 3])
   assert.deepEqual([...listIds(docs, null, 'ageYoung', 'all')], [0, 2, 1, 3])
-  for (const col of ['upload', 'duration', 'found', 'channel']) assert.match(html, new RegExp(`data-sort="${col}"`))
+  for (const col of ['upload', 'duration', 'channel']) assert.match(html, new RegExp(`data-sort="${col}"`))
   // Meaning cluster added as the last column (user request 2026-12-11).
-  assert.match(js, /row\.append\(img, t, u, found, age, len, channel, meaning\)/)
-  assert.match(html, /data-sort="found"[^]*data-sort="age"[^]*data-sort="duration"[^]*data-sort="channel"[^]*data-sort="meaning"/)
+  // Found column removed again (user request 2026-12-12); its sorts stay in the Sort menu.
+  assert.match(js, /row\.append\(img, t, u, age, len, channel, meaning\)/)
+  assert.doesNotMatch(html, /data-sort="found"/)
+  assert.match(html, /data-sort="upload"[^]*data-sort="age"[^]*data-sort="duration"[^]*data-sort="channel"[^]*data-sort="meaning"/)
   for (const col of ['script', 'size', 'term']) assert.doesNotMatch(html, new RegExp(`data-sort="${col}"`))
   const sorts = js.slice(js.indexOf('const SORTS = {'), js.indexOf('const SHOWS'))
   for (const name of ['script', 'bigChannel', 'term']) assert.doesNotMatch(sorts, new RegExp(`^  ${name}: `, 'm'))
