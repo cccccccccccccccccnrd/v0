@@ -69,13 +69,14 @@ select {
 select option { background: #000018; color: var(--ink); }
 ::selection { color: white; background: rgb(0 0 255 / 0.99); }
 /* Scrollbars everywhere (user requests 2026-12-11): the same 12 px vertical and horizontal, a hairline-edged track, and a plain
-   rectangular thumb in 20 % white, inset 3 px so there is space around it. Chrome only uses these ::-webkit-scrollbar rules while
+   rectangular thumb in 20 % white across the full width. Chrome only uses these ::-webkit-scrollbar rules while
    scrollbar-width and scrollbar-color stay auto; Firefox, which has no such pseudo-elements, gets the standard properties. */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: rgb(255 255 255 / 0.025); }
 ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--line); }
 ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--line); }
-::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.2); border: 3px solid transparent; border-radius: 0; background-clip: padding-box; min-height: 40px; min-width: 40px; }
+/* The thumb fills the bar's full width (user request 2026-12-12). */
+::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.2); border: 0; border-radius: 0; min-height: 40px; min-width: 40px; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.35); }
 ::-webkit-scrollbar-thumb:active { background-color: rgb(255 255 255 / 0.5); }
 ::-webkit-scrollbar-corner { background: transparent; }
@@ -137,15 +138,16 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 }
 /* Columns: thumbnail, title, uploaded, found, age, length, channel (user requests 2026-12-06 and 2026-12-08; writing system, channel size and
    search term removed again). Each fixed column fits its heading plus the sort chevron, with 14 px gaps, so a sorted heading's chevron stays clear of the next heading. */
-#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(160px, 3fr) 92px 92px 62px 66px minmax(80px, 0.8fr) minmax(100px, 1fr); gap: 14px; align-items: center; padding: 0 10px; }
+#list-head, .lrow { display: grid; grid-template-columns: 64px minmax(160px, 3fr) 92px 92px 62px 66px minmax(80px, 0.8fr) minmax(100px, 1fr); gap: 20px; align-items: center; padding: 0 10px; }
+/* 20 px between columns: a heading sits 10 px from the divider on each side, about as far as from the header's top (user request 2026-12-12). */
 /* Meaning cluster as the last column (user request 2026-12-11). When the list is too narrow for every column (the right panel
    became 560 px the same day), Found and then Age give way first, instead of the right-hand columns being cut off. */
 #list { container: list / inline-size; }
-@container list (max-width: 860px) {
-  #list-head, .lrow { grid-template-columns: 64px minmax(130px, 3fr) 84px 52px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); gap: 12px; }
+@container list (max-width: 910px) {
+  #list-head, .lrow { grid-template-columns: 64px minmax(130px, 3fr) 84px 52px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); gap: 20px; }
   #list-head > :nth-child(4), .lrow > :nth-child(4) { display: none; }
 }
-@container list (max-width: 680px) {
+@container list (max-width: 730px) {
   #list-head, .lrow { grid-template-columns: 64px minmax(120px, 3fr) 84px 58px minmax(80px, 0.8fr) minmax(90px, 1fr); }
   #list-head > :nth-child(5), .lrow > :nth-child(5) { display: none; }
 }
