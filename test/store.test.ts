@@ -234,6 +234,32 @@ test('a read-only backup connection works while the live WAL writer remains open
   }finally{reader.close();writer.close()}
 })
 
+// 2026-12-11: with the default 100-page steps a backup restarted on every write by the live service and never finished
+// (measured on a 160 MB WAL database with a write every 5 ms: 11,979 restarts in 60 s, not done; in one step: 156 ms).
+// At test size the restarts are timing-dependent, so the one-step setting is also pinned in the source.
+test('backups copy every page in one step', () => {
+  assert.match(readFileSync(new URL('../src/store.ts', import.meta.url),'utf8'), /return backup\(source, destination, \{ rate: -1 \}\)/)
+})
+test('a backup finishes while another connection keeps writing', async (t) => {
+  const dir=temp(t),path=join(dir,'busy.sqlite')
+  const writer=openStore(path,cfg)
+  writer.db.exec('CREATE TABLE filler(x BLOB)')
+  const fill=writer.db.prepare('INSERT INTO filler VALUES(randomblob(4000))')
+  writer.db.exec('BEGIN'); for(let i=0;i<10000;i++) fill.run(); writer.db.exec('COMMIT')
+  const reader=new DatabaseSync(path,{readOnly:true})
+  let done=false,writes=0
+  const busy=setInterval(()=>{ if(!done){ writer.save(video(1+writes%50),'',NOW+writes); writes++ } },2)
+  let timer:ReturnType<typeof setTimeout>|undefined
+  try{
+    const destination=join(dir,'backup.sqlite')
+    await Promise.race([backupDatabase(reader,destination).then(()=>{done=true}),new Promise((_,no)=>{ timer=setTimeout(()=>no(new Error('backup did not finish in 10 s')),10000) })])
+    const copy=new DatabaseSync(destination,{readOnly:true})
+    assert.equal(copy.prepare('PRAGMA quick_check').get()!.quick_check,'ok')
+    assert.equal(Number(copy.prepare('SELECT count(*) AS n FROM filler').get()!.n),10000)
+    copy.close()
+  }finally{done=true;clearInterval(busy);clearTimeout(timer);reader.close();writer.close()}
+})
+
 test('incompatible and future databases are refused without modifying their schema', (t) => {
   const path=join(temp(t),'old.sqlite')
   let source=new DatabaseSync(path)

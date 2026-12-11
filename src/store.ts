@@ -17,7 +17,10 @@ export async function backupDatabase(source: DatabaseSync, destination: string) 
   if (destination === ':memory:' || existsSync(destination)) throw new Error('Backup destination must be a new file; destination already exists or is invalid')
   mkdirSync(dirname(resolve(destination)), { recursive: true })
   closeSync(openSync(destination, 'wx', 0o600))
-  return backup(source, destination)
+  // All pages in one step (rate -1), from one read snapshot. In steps of 100 pages (the default) SQLite starts the copy over
+  // whenever another connection writes, and the live service writes several times a second (thumbnail job, crawler): on
+  // 2026-12-11 a deploy backup of the 1.2 GB database was still restarting after 45 minutes. WAL readers never block the writer.
+  return backup(source, destination, { rate: -1 })
 }
 
 export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 'maxSearches' | 'maxChannels'>) {
