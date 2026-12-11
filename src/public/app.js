@@ -1013,6 +1013,117 @@ function renderList() {
   }
   drawListRows()
 }
+// User request 2026-12-11: the right panel can be resized by its left edge, dragged by its grip to float anywhere (then resized
+// on any edge), and docked again by double-clicking the grip or dropping it at the right edge of the window. Kept in localStorage.
+const PANEL_KEY = 'yt0.panel', PANEL_W = 460, PANEL_MIN_W = 280, PANEL_MIN_H = 200
+const phone = () => matchMedia('(max-width: 800px)').matches
+function readStored(key) { try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null } }
+function writeStored(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)) } catch {} }
+function setupPanel() {
+  const panel = $('panel'), body = document.body, grip = $('panel-grip')
+  for (const side of ['w', 'e', 's', 'se']) { const h = el('div', 'ph ph-' + side); h.dataset.side = side; panel.append(h) }
+  let p = { floating: false, w: PANEL_W, x: 0, y: 0, h: 0, ...readStored(PANEL_KEY) }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+  function apply(save) {
+    const W = innerWidth, H = innerHeight
+    p.w = clamp(Math.round(p.w), PANEL_MIN_W, Math.max(PANEL_MIN_W, W - (p.floating ? 40 : 320)))
+    body.style.setProperty('--panel-w', p.w + 'px')
+    if (p.floating) {
+      p.h = clamp(Math.round(p.h || H - 40), PANEL_MIN_H, H - 20)
+      // Always keep the grip reachable on screen.
+      p.x = clamp(Math.round(p.x), 40 - p.w, W - 40); p.y = clamp(Math.round(p.y), 0, H - 30)
+      for (const [k, v] of [['--px', p.x], ['--py', p.y], ['--pw', p.w], ['--ph', p.h]]) panel.style.setProperty(k, v + 'px')
+    }
+    panel.classList.toggle('floating', p.floating); body.classList.toggle('panel-floating', p.floating)
+    requestDraw(); if (state.mode === 'list') drawListRows()
+    if (save) writeStored(PANEL_KEY, p)
+  }
+  function track(e, onMove, onEnd) {
+    e.preventDefault(); try { e.target.setPointerCapture(e.pointerId) } catch {} body.classList.add('panel-busy')
+    const move = (m) => onMove(m.clientX - e.clientX, m.clientY - e.clientY, m)
+    const up = (u) => { e.target.removeEventListener('pointermove', move); e.target.removeEventListener('pointerup', up); e.target.removeEventListener('pointercancel', up); body.classList.remove('panel-busy'); onEnd?.(u); apply(true) }
+    e.target.addEventListener('pointermove', move); e.target.addEventListener('pointerup', up); e.target.addEventListener('pointercancel', up)
+  }
+  grip.addEventListener('pointerdown', (e) => {
+    if (phone() || e.button !== 0) return
+    const r = panel.getBoundingClientRect(), start = { ...p }
+    let moved = false
+    panel.classList.add('moving')
+    track(e, (dx, dy) => {
+      if (!moved && Math.hypot(dx, dy) < 6) return
+      moved = true
+      // Undocking keeps the panel where it was, a little lower so the drag is visible.
+      if (!start.floating) Object.assign(start, { floating: true, x: r.left, y: r.top + 12, h: r.height - 24 })
+      Object.assign(p, start, { x: start.x + dx, y: start.y + dy }); apply(false)
+    }, (u) => {
+      panel.classList.remove('moving')
+      // Dropped with the pointer at the window's right edge: dock again.
+      if (moved && u.clientX >= innerWidth - 24) p.floating = false
+    })
+  })
+  grip.addEventListener('dblclick', () => { if (!phone()) { p.floating = false; apply(true) } })
+  panel.addEventListener('pointerdown', (e) => {
+    const side = e.target.dataset?.side
+    if (!side || !e.target.classList.contains('ph') || phone() || e.button !== 0) return
+    const start = { ...p }, r = panel.getBoundingClientRect()
+    if (!start.floating) start.x = r.left
+    panel.classList.add('sizing-' + side)
+    track(e, (dx, dy) => {
+      if (side === 'w') { const w = clamp(start.w - dx, PANEL_MIN_W, innerWidth - (p.floating ? 40 : 320)); p.w = w; if (p.floating) p.x = start.x + start.w - w }
+      if (side === 'e' || side === 'se') p.w = start.w + dx
+      if (side === 's' || side === 'se') p.h = Math.max(PANEL_MIN_H, start.h + dy)
+      apply(false)
+    }, () => panel.classList.remove('sizing-' + side))
+  })
+  // Double-clicking the left edge goes back to the default width.
+  panel.addEventListener('dblclick', (e) => { if (e.target.classList?.contains('ph-w')) { p.w = PANEL_W; apply(true) } })
+  window.addEventListener('resize', () => apply(false))
+  apply(false)
+}
+// User request 2026-12-11: dividers in the list header, which resize the column on their left. Widths in localStorage; the
+// last visible column takes the rest of the row; double-click a divider to go back to the automatic widths.
+const COLS_KEY = 'yt0.listCols', COL_DEFAULT = { title: 260, upload: 92, found: 92, age: 62, duration: 66, channel: 120, meaning: 160 }, COL_MIN = { title: 80 }
+function setupListColumns() {
+  const list = $('list'), head = $('list-head'), cells = [...head.children]
+  const key = (c) => c.dataset.sort || c.querySelector('[data-sort]')?.dataset.sort || 'thumb'
+  let widths = readStored(COLS_KEY)
+  const grips = cells.slice(1, -1).map((c) => { const g = el('div', 'col-grip'); g.title = 'Drag to resize · double-click for automatic widths'; g.dataset.col = key(c); head.append(g); return g })
+  const visible = () => cells.filter((c) => getComputedStyle(c).display !== 'none')
+  function template() {
+    const vis = visible()
+    list.classList.toggle('sized', !!widths)
+    if (widths) list.style.setProperty('--cols', vis.map((c, i) => key(c) === 'thumb' ? '64px' : i === vis.length - 1 ? 'minmax(60px, 1fr)' : (widths[key(c)] ?? COL_DEFAULT[key(c)]) + 'px').join(' '))
+    // Each divider sits in the middle of the gap after its column; hidden columns have none.
+    const left = head.getBoundingClientRect().left, gap = parseFloat(getComputedStyle(head).columnGap) || 0
+    for (const g of grips) {
+      const c = cells.find((x) => key(x) === g.dataset.col), i = vis.indexOf(c)
+      g.hidden = i < 0 || i === vis.length - 1
+      if (!g.hidden) g.style.left = (vis[i + 1].getBoundingClientRect().left - left - gap / 2) + 'px'
+    }
+  }
+  head.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest?.('.col-grip')
+    if (!g || e.button !== 0) return
+    e.preventDefault(); e.stopPropagation(); try { g.setPointerCapture(e.pointerId) } catch {} g.classList.add('on'); document.body.classList.add('panel-busy')
+    const vis = visible(), col = g.dataset.col
+    // The first drag fixes every visible column at its current width.
+    // (Read from the grid's resolved tracks: the headings themselves are only as wide as their text.)
+    if (!widths) { const tracks = getComputedStyle(head).gridTemplateColumns.split(' ').map(parseFloat); widths = {}; vis.forEach((c, i) => { if (key(c) !== 'thumb' && tracks[i] > 0) widths[key(c)] = Math.round(tracks[i]) }) }
+    const start = widths[col] ?? COL_DEFAULT[col]
+    const gap = parseFloat(getComputedStyle(head).columnGap) || 0, cs = getComputedStyle(head)
+    const room = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap * (vis.length - 1) - 60
+    const others = vis.slice(0, -1).reduce((s, c) => s + (key(c) === 'thumb' ? 64 : key(c) === col ? 0 : (widths[key(c)] ?? COL_DEFAULT[key(c)])), 0)
+    const move = (m) => { widths[col] = Math.round(Math.max(COL_MIN[col] ?? 40, Math.min(room - others, start + m.clientX - e.clientX))); template() }
+    const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); g.classList.remove('on'); document.body.classList.remove('panel-busy'); writeStored(COLS_KEY, widths) }
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up)
+    template()
+  })
+  // A click on a divider must not sort the column under it.
+  head.addEventListener('click', (e) => { if (e.target.closest?.('.col-grip')) e.stopPropagation() }, true)
+  head.addEventListener('dblclick', (e) => { if (e.target.closest?.('.col-grip')) { widths = null; writeStored(COLS_KEY, null); list.style.removeProperty('--cols'); template() } })
+  new ResizeObserver(() => template()).observe(list)
+  template()
+}
 function drawListRows() {
   const body = $('list-body'), rows = $('list-rows'), ids = state.listIds
   const from = Math.max(0, Math.floor(body.scrollTop / ROW) - 8), to = Math.min(ids.length, Math.ceil((body.scrollTop + body.clientHeight) / ROW) + 8)
@@ -1099,6 +1210,7 @@ function wire() {
   let scrolling = false
   $('list-body').addEventListener('scroll', () => { if (!scrolling) { scrolling = true; requestAnimationFrame(() => { scrolling = false; drawListRows() }) } })
   window.addEventListener('resize', () => { if (state.mode === 'list') drawListRows() })
+  setupPanel(); setupListColumns()
   $('fit').addEventListener('click', fit)
   setBoxMode(state.boxMode)
   $('random').addEventListener('click', randomVideo)
