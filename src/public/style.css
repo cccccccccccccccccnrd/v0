@@ -71,8 +71,8 @@ select option { background: #000018; color: var(--ink); }
 /* Scrollbars everywhere (user requests 2026-12-11): the same width vertical and horizontal, a hairline-edged track, and a plain
    rectangular thumb in 20 % white across the full width. Chrome only uses these ::-webkit-scrollbar rules while
    scrollbar-width and scrollbar-color stay auto; Firefox, which has no such pseudo-elements, gets the standard properties. */
-/* 8 px (user requests 2026-12-12: thinner than 12, then a little wider than 6). */
-::-webkit-scrollbar { width: 8px; height: 8px; }
+/* 13 px (user requests 2026-12-12: thinner than 12, then a little wider than 6, then 5 px wider than 8). */
+::-webkit-scrollbar { width: 13px; height: 13px; }
 ::-webkit-scrollbar-track { background: rgb(255 255 255 / 0.025); }
 ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--line); }
 ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--line); }
@@ -174,10 +174,13 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 .ph-e { right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .ph-s { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .ph-se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
-/* Resize edges and column dividers light up in 80 % white on hover and while dragging (user request 2026-12-12; was blue). */
-.ph-w:hover, .ph-e:hover, #panel.sizing-w .ph-w, #panel.sizing-e .ph-e { box-shadow: inset 2px 0 0 rgb(255 255 255 / 0.8); }
-.ph-e:hover, #panel.sizing-e .ph-e { box-shadow: inset -2px 0 0 rgb(255 255 255 / 0.8); }
-.ph-s:hover, #panel.sizing-s .ph-s { box-shadow: inset 0 -2px 0 rgb(255 255 255 / 0.8); }
+/* Resize edges and column dividers: on hover and while dragging the panel's own 1 px border (and the 1 px divider) just turn
+   80 % white, no thicker line (user requests 2026-12-12: white instead of blue; not thicker, only more opacity). */
+#panel { transition: border-color 120ms; }
+#panel:has(.ph-w:hover), #panel.sizing-w { border-left-color: rgb(255 255 255 / 0.8); }
+#panel.floating:has(.ph-e:hover), #panel.floating.sizing-e { border-right-color: rgb(255 255 255 / 0.8); }
+#panel.floating:has(.ph-s:hover), #panel.floating.sizing-s { border-bottom-color: rgb(255 255 255 / 0.8); }
+#panel.floating:has(.ph-se:hover), #panel.floating.sizing-se { border-right-color: rgb(255 255 255 / 0.8); border-bottom-color: rgb(255 255 255 / 0.8); }
 #panel:not(.floating) .ph-e, #panel:not(.floating) .ph-s, #panel:not(.floating) .ph-se { display: none; }
 #panel.floating {
   position: fixed; z-index: 30; left: var(--px); top: var(--py); width: var(--pw); height: var(--ph);
@@ -194,9 +197,9 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 .col-grip:hover::before, .col-grip.on::before { background: rgb(255 255 255 / 0.8); }
 #list.sized #list-head, #list.sized .lrow { grid-template-columns: var(--cols); }
 #list-body { flex: 1; overflow-y: scroll; position: relative; outline: none; }
-/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 8 px on its right so its
+/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 13 px on its right so its
    columns stay over the rows. */
-#list-head { padding-right: 18px; }
+#list-head { padding-right: 23px; }
 #list-rows { position: relative; }
 .lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
 .lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
@@ -257,16 +260,20 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 /* The example text fits even the narrowest panel (user request 2026-12-12: it was cut off); anything longer ends in an ellipsis. */
 .search input { text-overflow: ellipsis; }
 .search input::placeholder { color: var(--ink-3); }
-/* The clear button: a round button with a pointer cursor (user request 2026-12-12), a thin white × on a faint disc. The × is two
-   crossed gradient strokes, since the page's CSP allows no image URLs (as for the dropdown chevrons). */
+/* The clear button: round, with a pointer cursor (user request 2026-12-12), in the same glass style as the buttons on the left
+   (rim, gloss, inset highlight, brighter rim and blue glow on hover, pressed look), 26 px like their height. The × is two crossed
+   gradient strokes over the gloss, since the page's CSP allows no image URLs (as for the dropdown chevrons). */
 .search input::-webkit-search-cancel-button {
-  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin: 0 0 0 10px; border-radius: 50%; cursor: pointer;
-  background-color: rgb(255 255 255 / 0.14);
-  background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(-45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px));
-  background-size: 10px 10px; background-position: center; background-repeat: no-repeat;
-  transition: background-color 120ms;
+  -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin: 0 0 0 10px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--glass-edge);
+  background-color: rgb(120 120 170 / 0.10);
+  background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(-45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--gloss);
+  background-size: 10px 10px, 10px 10px, 100% 100%; background-position: center; background-repeat: no-repeat;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.35);
+  transition: border-color 120ms, box-shadow 120ms;
 }
-.search input::-webkit-search-cancel-button:hover { background-color: rgb(255 255 255 / 0.28); }
+.search input::-webkit-search-cancel-button:hover { border-color: rgb(255 255 255 / 0.5); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 1em rgb(0 0 255 / 0.28), 0 1px 2px rgb(0 0 0 / 0.5); }
+.search input::-webkit-search-cancel-button:active { background-color: rgb(40 40 80 / 0.10); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4); }
 #summary { margin: 0; color: var(--ink-2); }
 #area { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 #area[hidden] { display: none; }

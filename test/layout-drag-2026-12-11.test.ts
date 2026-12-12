@@ -31,9 +31,9 @@ test('list header dividers resize columns, are not sort clicks, and phones keep 
 test('the list scrollbar is always shown and styled; the header leaves room for it', () => {
   assert.match(css, /#list-body \{ flex: 1; overflow-y: scroll;/)
   // Same width both ways, rectangular 20 % white thumb with space around it (user request 2026-12-11), on every scrollbar.
-  assert.match(css, /^::-webkit-scrollbar \{ width: 8px; height: 8px; \}/m)
+  assert.match(css, /^::-webkit-scrollbar \{ width: 13px; height: 13px; \}/m)
   assert.match(css, /::-webkit-scrollbar-thumb \{ background: rgb\(255 255 255 \/ 0\.2\); border: 0; border-radius: 0;/)
   assert.doesNotMatch(css, /scrollbar-width: thin/)
   assert.match(css, /\.col-grip::before \{[^}]*top: 0; bottom: 0;/)
-  assert.match(css, /#list-head \{ padding-right: 18px; \}/)
+  assert.match(css, /#list-head \{ padding-right: 23px; \}/)
 })
