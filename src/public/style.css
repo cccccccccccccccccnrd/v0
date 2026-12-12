@@ -254,6 +254,8 @@ body.panel-busy, body.panel-busy * { user-select: none; }
 .search input:focus { border-color: var(--glass-edge); }
 /* No border on top or sides (user request 2026-12-08): no inset highlight or glow either, only the bottom line. */
 .search input, .search input:hover, .search input:focus { box-shadow: none; outline: none; }
+/* The example text fits even the narrowest panel (user request 2026-12-12: it was cut off); anything longer ends in an ellipsis. */
+.search input { text-overflow: ellipsis; }
 .search input::placeholder { color: var(--ink-3); }
 /* The clear button: a round button with a pointer cursor (user request 2026-12-12), a thin white × on a faint disc. The × is two
    crossed gradient strokes, since the page's CSP allows no image URLs (as for the dropdown chevrons). */
