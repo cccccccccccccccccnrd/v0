@@ -40,3 +40,17 @@ test('the list scrollbar is always shown and styled; the header leaves room for 
   assert.match(css, /\.col-grip::before \{[^}]*top: 0; bottom: 0;/)
   assert.match(css, /#list-head \{ padding-right: 21px; \}/)
 })
+
+// User request 2026-12-12: list rows hover and show the open video like the matches list in the right panel.
+test('list rows use the matches list hover and current styling', () => {
+  const css = readFileSync(new URL('../src/public/style.css', import.meta.url), 'utf8')
+  const rule = (sel: string) => css.match(new RegExp('^' + sel.replace(/[.#()\/]/g, '\\$&') + ' \\{([^}]*)\\}', 'm'))?.[1] ?? ''
+  const hover = 'background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22))'
+  assert.ok(rule('#results li:hover, #results li.hot').includes(hover))
+  assert.ok(rule('.lrow:hover, .lrow:focus-visible').includes(hover))
+  assert.ok(rule('.lrow:hover, .lrow:focus-visible').includes('border-color: var(--line)'))
+  const current = 'border-color: var(--glass-edge); background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02))'
+  assert.ok(rule('#results li.current').includes(current))
+  assert.ok(rule('.lrow.current').includes(current))
+  assert.match(rule('.lrow'), /left: 4px; right: 4px;.*padding: 0 5px;.*border-radius: 10px/)
+})

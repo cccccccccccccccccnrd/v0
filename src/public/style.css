@@ -203,9 +203,11 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
    columns stay over the rows. */
 #list-head { padding-right: 21px; }
 #list-rows { position: relative; }
-.lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
-.lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
-.lrow.current { background: rgb(255 255 255 / 0.08); color: var(--ink); }
+/* Hover and the open video look like the matches list in the right panel (user request 2026-12-12): a rounded row with a
+   hairline border. Rows sit 4 px in from each side; 4 + 1 px border + 5 px padding keeps the columns under the header's 10 px. */
+.lrow { position: absolute; left: 4px; right: 4px; height: 40px; padding: 0 5px; cursor: pointer; color: var(--ink-2); border: 1px solid transparent; border-bottom-color: rgb(180 180 210 / 0.05); border-radius: 10px; }
+.lrow:hover, .lrow:focus-visible { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); border-color: var(--line); color: var(--ink); outline: none; }
+.lrow.current { border-color: var(--glass-edge); background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.02)); color: var(--ink); }
 .lrow img { width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 0; display: block; }
 .lrow .t, .lrow .c, .lrow .u, .lrow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lrow .t { color: var(--ink); display: flex; align-items: center; gap: 6px; }
