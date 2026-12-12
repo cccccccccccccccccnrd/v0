@@ -175,12 +175,12 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 .ph-s { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .ph-se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
 /* Resize edges and column dividers: on hover and while dragging the panel's own 1 px border (and the 1 px divider) just turn
-   80 % white, no thicker line (user requests 2026-12-12: white instead of blue; not thicker, only more opacity). */
+   50 % white, no thicker line (user requests 2026-12-12: white instead of blue; not thicker, only more opacity; then less white, 80 → 50 %). */
 #panel { transition: border-color 120ms; }
-#panel:has(.ph-w:hover), #panel.sizing-w { border-left-color: rgb(255 255 255 / 0.8); }
-#panel.floating:has(.ph-e:hover), #panel.floating.sizing-e { border-right-color: rgb(255 255 255 / 0.8); }
-#panel.floating:has(.ph-s:hover), #panel.floating.sizing-s { border-bottom-color: rgb(255 255 255 / 0.8); }
-#panel.floating:has(.ph-se:hover), #panel.floating.sizing-se { border-right-color: rgb(255 255 255 / 0.8); border-bottom-color: rgb(255 255 255 / 0.8); }
+#panel:has(.ph-w:hover), #panel.sizing-w { border-left-color: rgb(255 255 255 / 0.5); }
+#panel.floating:has(.ph-e:hover), #panel.floating.sizing-e { border-right-color: rgb(255 255 255 / 0.5); }
+#panel.floating:has(.ph-s:hover), #panel.floating.sizing-s { border-bottom-color: rgb(255 255 255 / 0.5); }
+#panel.floating:has(.ph-se:hover), #panel.floating.sizing-se { border-right-color: rgb(255 255 255 / 0.5); border-bottom-color: rgb(255 255 255 / 0.5); }
 #panel:not(.floating) .ph-e, #panel:not(.floating) .ph-s, #panel:not(.floating) .ph-se { display: none; }
 #panel.floating {
   position: fixed; z-index: 30; left: var(--px); top: var(--py); width: var(--pw); height: var(--ph);
@@ -188,15 +188,15 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 }
 body.panel-floating { grid-template-columns: 1fr; }
 body.panel-busy, body.panel-busy * { user-select: none; }
-/* Dock hint while dragging the panel near the window's right edge: a 1 px line in the same 80 % white as the resize highlights. */
-body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 0; width: 1px; background: rgb(255 255 255 / 0.8); z-index: 40; pointer-events: none; }
+/* Dock hint while dragging the panel near the window's right edge: a 1 px line in the same 50 % white as the resize highlights. */
+body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 0; width: 1px; background: rgb(255 255 255 / 0.5); z-index: 40; pointer-events: none; }
 /* List header: a divider between columns, which is also the handle to resize the column on its left (user request 2026-12-11).
    Double-click a divider to go back to the automatic widths. */
 #list-head { position: relative; }
 .col-grip { position: absolute; top: 0; bottom: 0; width: 11px; margin-left: -5px; cursor: col-resize; touch-action: none; z-index: 1; }
 /* Full header height, line to line (user request 2026-12-11). */
 .col-grip::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--line); }
-.col-grip:hover::before, .col-grip.on::before { background: rgb(255 255 255 / 0.8); }
+.col-grip:hover::before, .col-grip.on::before { background: rgb(255 255 255 / 0.5); }
 #list.sized #list-head, #list.sized .lrow { grid-template-columns: var(--cols); }
 #list-body { flex: 1; overflow-y: scroll; position: relative; outline: none; }
 /* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 13 px on its right so its
