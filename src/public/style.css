@@ -71,8 +71,8 @@ select option { background: #000018; color: var(--ink); }
 /* Scrollbars everywhere (user requests 2026-12-11): the same width vertical and horizontal, a hairline-edged track, and a plain
    rectangular thumb in 20 % white across the full width. Chrome only uses these ::-webkit-scrollbar rules while
    scrollbar-width and scrollbar-color stay auto; Firefox, which has no such pseudo-elements, gets the standard properties. */
-/* 13 px (user requests 2026-12-12: thinner than 12, then a little wider than 6, then 5 px wider than 8). */
-::-webkit-scrollbar { width: 13px; height: 13px; }
+/* 11 px (user requests 2026-12-12: thinner than 12, then a little wider than 6, then 5 px wider than 8, then 2 px narrower). */
+::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-track { background: rgb(255 255 255 / 0.025); }
 ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--line); }
 ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--line); }
@@ -199,9 +199,9 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 .col-grip:hover::before, .col-grip.on::before { background: rgb(255 255 255 / 0.5); }
 #list.sized #list-head, #list.sized .lrow { grid-template-columns: var(--cols); }
 #list-body { flex: 1; overflow-y: scroll; position: relative; outline: none; }
-/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 13 px on its right so its
+/* The list scrollbar is always there (overflow-y: scroll; style above). The header leaves the same 11 px on its right so its
    columns stay over the rows. */
-#list-head { padding-right: 23px; }
+#list-head { padding-right: 21px; }
 #list-rows { position: relative; }
 .lrow { position: absolute; left: 0; right: 0; height: 40px; cursor: pointer; color: var(--ink-2); border-bottom: 1px solid rgb(180 180 210 / 0.05); }
 .lrow:hover { background: linear-gradient(180deg, transparent, rgb(40 40 255 / 0.22)); color: var(--ink); }
