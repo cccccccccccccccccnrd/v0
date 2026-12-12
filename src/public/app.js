@@ -1049,16 +1049,19 @@ function setupPanel() {
     const r = panel.getBoundingClientRect(), start = { ...p }
     let moved = false
     panel.classList.add('moving')
-    track(e, (dx, dy) => {
+    const DOCK_ZONE = 24
+    track(e, (dx, dy, m) => {
       if (!moved && Math.hypot(dx, dy) < 6) return
+      // A white line on the window's right edge while letting go there would dock the panel (user request 2026-12-12).
+      body.classList.toggle('dock-hint', m.clientX >= innerWidth - DOCK_ZONE)
       moved = true
       // Undocking keeps the panel where it was, a little lower so the drag is visible.
       if (!start.floating) Object.assign(start, { floating: true, x: r.left, y: r.top + 12, h: r.height - 24 })
       Object.assign(p, start, { x: start.x + dx, y: start.y + dy }); apply(false)
     }, (u) => {
-      panel.classList.remove('moving')
+      panel.classList.remove('moving'); body.classList.remove('dock-hint')
       // Dropped with the pointer at the window's right edge: dock again.
-      if (moved && u.clientX >= innerWidth - 24) p.floating = false
+      if (moved && u.clientX >= innerWidth - DOCK_ZONE) p.floating = false
     })
   })
   grip.addEventListener('dblclick', () => { if (!phone()) { p.floating = false; apply(true) } })

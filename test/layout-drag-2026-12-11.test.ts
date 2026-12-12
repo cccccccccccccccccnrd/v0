@@ -15,7 +15,10 @@ test('the right panel has a grip and a scrolling body; its width is a variable w
   assert.match(js, /PANEL_KEY = 'yt0\.panel', PANEL_W = 460/)
   // Docks again on a double-click of the grip or when dropped at the window's right edge.
   assert.match(js, /grip\.addEventListener\('dblclick', \(\) => \{ if \(!phone\(\)\) \{ p\.floating = false/)
-  assert.match(js, /u\.clientX >= innerWidth - 24\) p\.floating = false/)
+  assert.match(js, /u\.clientX >= innerWidth - DOCK_ZONE\) p\.floating = false/)
+  // While dragging into that zone a white line marks the right edge (user request 2026-12-12).
+  assert.match(js, /body\.classList\.toggle\('dock-hint', m\.clientX >= innerWidth - DOCK_ZONE\)/)
+  assert.match(css, /body\.dock-hint::after \{[^}]*right: 0; width: 1px; background: rgb\(255 255 255 \/ 0\.8\)/)
 })
 
 test('list header dividers resize columns, are not sort clicks, and phones keep their own layout', () => {

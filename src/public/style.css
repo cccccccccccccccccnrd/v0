@@ -188,6 +188,8 @@ body.listmode #space, body.listmode #panel section:has(> #results) { display: no
 }
 body.panel-floating { grid-template-columns: 1fr; }
 body.panel-busy, body.panel-busy * { user-select: none; }
+/* Dock hint while dragging the panel near the window's right edge: a 1 px line in the same 80 % white as the resize highlights. */
+body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 0; width: 1px; background: rgb(255 255 255 / 0.8); z-index: 40; pointer-events: none; }
 /* List header: a divider between columns, which is also the handle to resize the column on its left (user request 2026-12-11).
    Double-click a divider to go back to the automatic widths. */
 #list-head { position: relative; }
@@ -306,8 +308,9 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
 #detail dd { margin: 0; overflow-wrap: anywhere; }
 
 #facets { display: grid; grid-template-columns: 1fr; gap: 12px; }
-/* Bars as wide as the titles: title and bar share the row equally (user request 2026-12-12; the bar was a fixed 90 px). */
-.facet button { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1fr) 52px; gap: 8px; align-items: center; width: 100%; border: 0; border-radius: 8px; background: none; box-shadow: none; padding: 2px 6px; text-align: left; color: var(--ink-2); }
+/* Title three parts, bar one part of the row (user requests 2026-12-12: bars wider than the fixed 90 px, then half that again for
+   more title room). */
+.facet button { display: grid; grid-template-columns: minmax(0, 3fr) minmax(60px, 1fr) 52px; gap: 8px; align-items: center; width: 100%; border: 0; border-radius: 8px; background: none; box-shadow: none; padding: 2px 6px; text-align: left; color: var(--ink-2); }
 .facet button:hover { color: var(--ink); background: linear-gradient(90deg, rgb(70 70 255 / 0.18), transparent); box-shadow: none; }
 .facet button.more-button { display: block; width: fit-content; margin: 6px auto 0; padding: 4px 12px; text-align: center; color: var(--ink);
   border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--gloss), var(--glass-strong);
