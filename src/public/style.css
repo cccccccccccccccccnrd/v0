@@ -253,8 +253,8 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
    stuck to the top and staying there while the panel scrolls (solid backing so the lists pass underneath). */
 .search { display: block; position: sticky; top: 0; z-index: 2; margin: 0 -14px; background: #000; flex: none; }
 /* Taller, no gloss, and a bottom line as quiet as the other dividers (user request 2026-12-08). */
-.search input { display: block; width: 100%; cursor: text; border-radius: 0; border-width: 0 0 1px; padding: 2px 14px 11px; min-height: 0; background: none; font-size: 18px; }
-/* Larger text (user request 2026-12-11: 18 px, was 12). Lower (user request 2026-12-12), and the text starts about 8 px under the
+.search input { display: block; width: 100%; cursor: text; border-radius: 0; border-width: 0 0 1px; padding: 2px 14px 11px; min-height: 0; background: none; font-size: 16px; }
+/* Larger text (user request 2026-12-11: 18 px, was 12; 16 px since 2026-12-12, "lil smaller"). Lower (user request 2026-12-12), and the text starts about 8 px under the
    drag grip above it (was 20 px; user request 2026-12-12): little padding on top, the bottom padding kept. */
 .search input, .search input:hover { border-color: var(--line); }
 .search input:focus { border-color: var(--glass-edge); }
@@ -263,20 +263,20 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 /* The example text fits even the narrowest panel (user request 2026-12-12: it was cut off); anything longer ends in an ellipsis. */
 .search input { text-overflow: ellipsis; }
 .search input::placeholder { color: var(--ink-3); }
-/* The clear button: round, with a pointer cursor (user request 2026-12-12), in the same glass style as the buttons on the left
-   (rim, gloss, inset highlight, brighter rim and blue glow on hover, pressed look), 26 px like their height. The × is two crossed
-   gradient strokes over the gloss, since the page's CSP allows no image URLs (as for the dropdown chevrons). */
-.search input::-webkit-search-cancel-button {
-  -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin: 0 0 0 10px; border-radius: 50%; cursor: pointer;
-  border: 1px solid var(--glass-edge);
-  background-color: rgb(120 120 170 / 0.10);
+/* The clear button (#q-clear): round, with a pointer cursor, in the glass style of the buttons on the left, 26 px like their
+   height (user requests 2026-12-12). A real button, shown whenever the field has text, not only on hover like the browser's own
+   (hidden). The × is two crossed gradient strokes over the gloss, since the page's CSP allows no image URLs. */
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.search { --clear: 26px; }
+.search input { padding-right: calc(14px + var(--clear) + 10px); }
+#q-clear {
+  position: absolute; right: 14px; top: calc(2px + (100% - 13px) / 2); transform: translateY(-50%);
+  width: var(--clear); height: var(--clear); min-height: 0; padding: 0; border-radius: 50%;
   background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(-45deg, transparent calc(50% - 0.75px), #fff calc(50% - 0.75px), #fff calc(50% + 0.75px), transparent calc(50% + 0.75px)), var(--gloss);
-  background-size: 10px 10px, 10px 10px, 100% 100%; background-position: center; background-repeat: no-repeat;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.35);
-  transition: border-color 120ms, box-shadow 120ms;
+  background-color: var(--glass-strong); background-size: 10px 10px, 10px 10px, 100% 100%; background-position: center; background-repeat: no-repeat;
 }
-.search input::-webkit-search-cancel-button:hover { border-color: rgb(255 255 255 / 0.5); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 1em rgb(0 0 255 / 0.28), 0 1px 2px rgb(0 0 0 / 0.5); }
-.search input::-webkit-search-cancel-button:active { background-color: rgb(40 40 80 / 0.10); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4); }
+#q-clear:active { background-color: var(--glass); }
+.search:has(input:placeholder-shown) #q-clear { display: none; }
 #summary { margin: 0; color: var(--ink-2); }
 #area { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 #area[hidden] { display: none; }

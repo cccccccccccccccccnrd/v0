@@ -1228,6 +1228,8 @@ function wire() {
   })
   let timer
   $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runQuery, 120) })
+  // Clear button, shown whenever there is text (user request 2026-12-12; the browser's own only appeared on hover).
+  $('q-clear').addEventListener('click', (e) => { e.preventDefault(); const q = $('q'); q.value = ''; q.dispatchEvent(new Event('input')); q.focus() })
 }
 
 async function main() {
