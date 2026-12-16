@@ -80,6 +80,7 @@ export function createAtlas(canvas, index, docs, events) {
   const pointers = new Map()
   const fitButton = document.getElementById('fit')
   let minZoom, fillZoom, rowScale, target, down, moved, box, hover = -1
+  let glide = null
   const ctx = canvas.getContext('2d')
   const redraw = () => { if (!canvas.hidden) events.invalidate() }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -107,6 +108,7 @@ export function createAtlas(canvas, index, docs, events) {
   }
   function resize() {
     if (canvas.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+    clearHover()
     const dpr = Math.min(devicePixelRatio, 2)
     // An observer notification also arrives on tab entry. It must not interrupt
     // the flight from a list selection to its cell or reset a shared camera.
@@ -164,6 +166,19 @@ export function createAtlas(canvas, index, docs, events) {
       view.x = from.x + k * (dest.x - from.x); view.y = from.y + k * (dest.y - from.y)
       if (t < 1) redraw(); else { Object.assign(view, dest); target = null }
     }
+    if (glide) {
+      const now = performance.now()
+      const dt = Math.min(40, now - glide.last) / 1000
+      glide.last = now
+      const x = view.x + glide.vx * dt / view.p
+      const y = view.y + glide.vy * dt / rowScale(view.p)
+      // Stop at the last cells, without pulling a manually panned view back.
+      view.x = clamp(x, Math.min(0, view.x), Math.max(width, view.x))
+      view.y = clamp(y, Math.min(0, view.y), Math.max(height, view.y))
+      updateHover(glide.pos)
+      if (x === view.x && glide.vx || y === view.y && glide.vy) redraw()
+      else glide = null
+    }
     view.py = rowScale(view.p)
     tiles.draw(view)
     const over = hover >= 0 ? hover : hot
@@ -187,7 +202,29 @@ export function createAtlas(canvas, index, docs, events) {
     for (let c = 0; c < count; c++) if (matched[videos[c]]) hits.push(c)
     tiles.filter(hits.length === count ? null : hits)
   }
+  function updateHover(pos) {
+    const i = hit(...pos)
+    if (i === hover) return
+    hover = i; events.preview(i); redraw()
+  }
+  // The middle stays still for picking. Ease into faster motion near the
+  // edge, measured in CSS pixels per second regardless of zoom or refresh.
+  function steer(pos) {
+    const [x, y] = pos
+    const panel = document.getElementById('panel').getBoundingClientRect()
+    const right = panel.right && y >= panel.top && y <= panel.bottom && x < panel.left
+      ? panel.left : view.w
+    const speed = (at, span) => {
+      const band = Math.min(190, span * .22)
+      const depth = Math.max(0, 1 - Math.min(at, span - at) / band)
+      return Math.sign(at - span / 2) * depth ** 2 * 950
+    }
+    const vx = speed(x, right), vy = speed(y, view.h)
+    glide = vx || vy ? { pos, vx, vy, last: glide?.last ?? performance.now() } : null
+    if (glide) redraw()
+  }
   function clearHover() {
+    glide = null
     if (hover >= 0) { hover = -1; events.preview(-1); redraw() }
   }
   function point(e) {
@@ -210,9 +247,9 @@ export function createAtlas(canvas, index, docs, events) {
     const pos = point(e)
     if (!pointers.has(e.pointerId)) {
       if (e.pointerType !== 'mouse' || target || pointers.size) return
-      const i = hit(...pos)
-      if (i === hover) return
-      hover = i; events.preview(i); redraw()
+      if (view.p > minZoom && !e.buttons && !e.shiftKey && !events.boxing()) steer(pos)
+      else glide = null
+      updateHover(pos)
       return
     }
     const dx = pos[0] - down[0], dy = pos[1] - down[1]
@@ -243,6 +280,7 @@ export function createAtlas(canvas, index, docs, events) {
   }
   canvas.onpointercancel = e => { pointers.delete(e.pointerId); moved = true; box = null; redraw() }
   canvas.onpointerleave = clearHover
+  window.addEventListener('blur', clearHover)
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1)
@@ -252,7 +290,7 @@ export function createAtlas(canvas, index, docs, events) {
   canvas.ondblclick = fit
   minus.onclick = () => zoom(1 / 1.5); plus.onclick = () => zoom(1.5)
   info.textContent = `${total.toLocaleString('en-US')} thumbnails`
-  info.title = `Atlas · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom`
+  info.title = `Atlas · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom · Move toward an edge to pan`
   function open(selected, params) {
     resize()
     const coords = ['cx', 'cy', 'px'].map(key => params?.has(key) ? Number(params.get(key)) : NaN)
