@@ -38,7 +38,7 @@ test('Atlas opens in a centered square with 12px clearance and returns to native
 test('layout URLs omit defaults, remember searches and keep old bookmarks readable', async () => {
   const { defaults, viewPath, viewParams } = await import(new URL('../src/public/core.js', import.meta.url).href)
   const parse = (path: string) => viewParams(new URL(path, 'https://example.test'))
-  for (const [mode, path] of Object.entries({ list: '/lists', galaxy: '/clusters', scatter: '/axes', atlas: '/atlas' })) {
+  for (const [mode, path] of Object.entries({ list: '/lists', galaxy: '/clusters', scatter: '/axes', atlas: '/map' })) {
     assert.equal(viewPath({ ...defaults(), mode }), path)
     assert.equal(parse(path).get('mode'), mode)
   }
@@ -51,7 +51,7 @@ test('layout URLs omit defaults, remember searches and keep old bookmarks readab
   assert.equal(old.get('q'), 'a b')
   assert.equal(old.get('cx'), '10')
   const state = { ...defaults(), mode: 'atlas', group: 'topic', query: 'minecraft', selected: 0 }
-  assert.equal(viewPath(state), '/atlas#search/minecraft')
+  assert.equal(viewPath(state), '/map#search/minecraft')
   state.query = 'a+b / &= #ä'
   const shared = parse(viewPath(state, { position: '-65,150,3', video: 'example' }))
   assert.equal(shared.get('q'), state.query)
@@ -138,7 +138,10 @@ test('the Atlas build is optional; the dashboard serves only the grid index and 
     const address = server.address()
     assert.ok(address && typeof address === 'object')
     const base = `http://127.0.0.1:${address.port}`
-    const page = await fetch(base + '/atlas')
+    const legacy = await fetch(base + '/atlas', { redirect: 'manual' })
+    assert.equal(legacy.status, enabled ? 308 : 404)
+    if (enabled) assert.equal(legacy.headers.get('location'), '/map')
+    const page = await fetch(base + '/map')
     assert.equal(page.status, enabled ? 200 : 404)
     if (enabled) assert.match(await page.text(), /id="mode-atlas"/)
     const snap = await fetch(base + '/api/snapshot')

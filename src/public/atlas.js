@@ -178,7 +178,7 @@ export function createAtlas(canvas, index, docs, events) {
     if (minus.disabled !== minimum) minus.disabled = minimum
     if (fitButton.textContent !== (whole ? 'Fill' : 'Fit')) {
       fitButton.textContent = whole ? 'Fill' : 'Fit'
-      fitButton.title = whole ? 'Fill the screen (F)' : 'Fit the whole Atlas (F)'
+      fitButton.title = whole ? 'Fill the screen (F)' : 'Fit the whole map (F)'
     }
     if (plus.disabled !== (view.p >= MAX_ZOOM)) plus.disabled = view.p >= MAX_ZOOM
     if (box) {
@@ -257,7 +257,7 @@ export function createAtlas(canvas, index, docs, events) {
   canvas.ondblclick = fit
   minus.onclick = () => zoom(1 / 1.5); plus.onclick = () => zoom(1.5)
   info.textContent = `${total.toLocaleString('en-US')} thumbnails`
-  info.title = `Atlas · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom`
+  info.title = `Map · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom`
   function open(selected, params) {
     resize()
     const coords = ['cx', 'cy', 'px'].map(key => params?.has(key) ? Number(params.get(key)) : NaN)

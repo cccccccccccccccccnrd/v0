@@ -41,7 +41,7 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
     ['/script.ttf', ['script.ttf', 'font/ttf']],
     ['/garamond.woff2', ['garamond.woff2', 'font/woff2']]
   ])
-  for (const path of ['/lists', '/axes', '/clusters', ...(atlasDir ? ['/atlas'] : [])]) {
+  for (const path of ['/lists', '/axes', '/clusters', ...(atlasDir ? ['/map'] : [])]) {
     assets.set(path, assets.get('/')!)
     assets.set(path + '/', assets.get('/')!)
   }
@@ -62,6 +62,10 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
     try {
       const url = new URL(req.url || '/', 'http://localhost')
       const asset = assets.get(url.pathname)
+      // Browsers retain the original search and camera fragment on redirect.
+      if (atlasDir && (url.pathname === '/atlas' || url.pathname === '/atlas/')) {
+        res.writeHead(308, { location: '/map' + url.search }); res.end(); return
+      }
       // Old shared links to the dashboard keep working.
       if (url.pathname === '/v2') { res.writeHead(301, { location: '/' + url.search }); res.end(); return }
       const tile = atlasDir && /^\/atlas\/(1|2|4|8|16|32|64|128)\/(\d{1,5}_\d{1,5}\.jpg)$/.exec(url.pathname)

@@ -137,7 +137,7 @@ async function loadSnapshot() {
     // is only IDs in grid order; the normal archive owns all metadata and search.
     if (response.headers.get('x-atlas') === '1') {
       atlasSource = Promise.all([import('./atlas.js'), fetch('/api/atlas', { signal: AbortSignal.timeout(30_000) })
-        .then(r => { if (!r.ok) throw Error('No Atlas index'); return r.json() })]).catch(() => null)
+        .then(r => { if (!r.ok) throw Error('No thumbnail map index'); return r.json() })]).catch(() => null)
     }
     const snap = await readJson(response, 'snapshot')
     return snap?.version === 1 && Array.isArray(snap.videos) ? snap : null
@@ -857,7 +857,7 @@ function renderDetail() {
     actions.append(b)
   }
   if (state.mode !== 'atlas' && mosaic?.has(d.i)) {
-    const b = el('button', '', 'Show in Atlas'); b.type = 'button'
+    const b = el('button', '', 'Show in Map'); b.type = 'button'
     b.addEventListener('click', () => setMode('atlas', d.i))
     actions.append(b)
   }
@@ -898,7 +898,7 @@ function renderResults() {
   const list = current()
   const channels = new Set(list.map((d) => d.channelId || d.channel)).size
   const verified = list.filter((d) => d.verified).length
-  const scope = state.mode === 'atlas' ? mosaic.total.toLocaleString('en-US') + ' in Atlas' : state.docs.length.toLocaleString('en-US') + ' videos'
+  const scope = state.mode === 'atlas' ? mosaic.total.toLocaleString('en-US') + ' on the map' : state.docs.length.toLocaleString('en-US') + ' videos'
   $('summary').textContent = `${list.length.toLocaleString('en-US')} of ${scope} · ${channels.toLocaleString('en-US')} channels · ${verified.toLocaleString('en-US')} verified`
   const chip = $('area')
   chip.hidden = !state.area
@@ -1388,7 +1388,7 @@ async function main() {
             state.area = mask; runQuery(); select(state.order[0])
           }
         })
-      } catch (error) { console.warn('Atlas unavailable:', error) }
+      } catch (error) { console.warn('Thumbnail map unavailable:', error) }
       atlasSource = null
     }
     $('mode-atlas').hidden = !mosaic

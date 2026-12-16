@@ -2,7 +2,7 @@
   "http": {
     "routers": {
       "yt0-site": {
-        "rule": "Host(`v0.cnrd.computer`) && (Path(`/`) || Path(`/lists`) || Path(`/axes`) || Path(`/clusters`) || Path(`/atlas`) || Path(`/atlas.js`) || Path(`/atlas-tiles.js`) || Path(`/api/atlas`) || Path(`/v2`) || Path(`/app.js`) || Path(`/core.js`) || Path(`/style.css`) || Path(`/favicon.svg`) || Path(`/sharp.woff`) || Path(`/script.ttf`) || Path(`/garamond.woff2`) || Path(`/api/videos`) || Path(`/api/map`) || Path(`/api/snapshot`))",
+        "rule": "Host(`v0.cnrd.computer`) && (Path(`/`) || Path(`/lists`) || Path(`/axes`) || Path(`/clusters`) || Path(`/map`) || Path(`/map/`) || Path(`/atlas`) || Path(`/atlas/`) || Path(`/atlas.js`) || Path(`/atlas-tiles.js`) || Path(`/api/atlas`) || Path(`/v2`) || Path(`/app.js`) || Path(`/core.js`) || Path(`/style.css`) || Path(`/favicon.svg`) || Path(`/sharp.woff`) || Path(`/script.ttf`) || Path(`/garamond.woff2`) || Path(`/api/videos`) || Path(`/api/map`) || Path(`/api/snapshot`))",
         "priority": 200,
         "entryPoints": [
           "websecure"

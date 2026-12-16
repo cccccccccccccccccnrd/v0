@@ -3,15 +3,15 @@ export const DIMS = 4096
 
 // Default view chosen by the user on 2026-11-09.
 // User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
-// Atlas is the landing view; installations without a tile build fall back to Clusters.
+// Map is the landing view; installations without a tile build fall back to Clusters.
 // User request 2026-12-06: the List view sorts by newest upload and shows all statuses unless chosen otherwise.
 export function defaults() { return { mode: 'atlas', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
 
-const paths = { galaxy: '/clusters', list: '/lists', scatter: '/axes', atlas: '/atlas' }
+const paths = { galaxy: '/clusters', list: '/lists', scatter: '/axes', atlas: '/map' }
 const options = { galaxy: ['group', 'k'], list: ['sort', 'show'], scatter: ['x', 'y'], atlas: [] }
 
 // Only the layout goes to the server. Keep search text and shared cameras local
-// to the browser, e.g. /atlas#search/jazz/at/12,76,96.
+// to the browser, e.g. /map#search/jazz/at/12,76,96.
 export function viewPath(state, camera, home = false) {
   const path = home && state.mode === defaults().mode ? '/' : paths[state.mode]
   const parts = [], base = defaults()
