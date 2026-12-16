@@ -95,11 +95,12 @@ select option { background: #000018; color: var(--ink); }
 /* Cursor picker ring, with a transparent centre for the live mosaic. */
 .atlas-ring {
   position: absolute; top: 0; left: 0; pointer-events: none;
-  padding: 2px; border-radius: 8px;
+  padding: 2px;
   background: conic-gradient(from var(--atlas-glint), #8d9196, #f4f5f7, #a9adb2, #fff, #7c8085, #e6e8eb, #9ea2a7, #fff, #8d9196);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
+.atlas-ring:not(.atlas-hover) { border-radius: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   .atlas-ring { animation: atlas-glint 4s linear infinite; }
 }
