@@ -117,7 +117,7 @@ body.atlasmode :is(#controls, #actions, #panel) {
   background-color: rgb(3 3 12 / .87); -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 body.atlasmode #panel:not(.floating) {
-  position: fixed; top: 12px; right: 12px; width: min(var(--panel-w, 460px), 50vw - 56px); height: calc(100% - 24px);
+  position: fixed; top: 12px; right: 12px; width: min(var(--panel-w, 340px), 50vw - 56px); height: calc(100% - 24px);
   border: 1px solid var(--glass-edge); border-radius: var(--radius); z-index: 20;
 }
 body.atlasmode:not(.atlas-expanded) #panel { height: auto; }

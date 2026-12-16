@@ -1065,10 +1065,19 @@ const PANEL_KEY = 'yt0.panel', PANEL_W = 460, PANEL_MIN_W = 280, PANEL_MIN_H = 2
 const phone = () => matchMedia('(max-width: 800px)').matches
 function readStored(key) { try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null } }
 function writeStored(key, value) { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)) } catch {} }
+let syncPanel
 function setupPanel() {
   const panel = $('panel'), body = document.body, grip = $('panel-grip')
   for (const side of ['w', 'e', 's', 'se']) { const h = el('div', 'ph ph-' + side); h.dataset.side = side; panel.append(h) }
-  let p = { floating: false, w: PANEL_W, x: 0, y: 0, h: 0, ...readStored(PANEL_KEY) }
+  const defaultWidth = () => state.mode === 'atlas' ? 340 : PANEL_W
+  let key, p
+  syncPanel = () => {
+    const next = state.mode === 'atlas' ? 'yt0.atlasPanel' : PANEL_KEY
+    if (key === next) return
+    key = next
+    p = { floating: false, w: defaultWidth(), x: 0, y: 0, h: 0, ...readStored(key) }
+    apply(false)
+  }
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
   function apply(save) {
     const W = innerWidth, H = innerHeight
@@ -1082,7 +1091,7 @@ function setupPanel() {
     }
     panel.classList.toggle('floating', p.floating); body.classList.toggle('panel-floating', p.floating)
     requestDraw(); if (state.mode === 'list') drawListRows()
-    if (save) writeStored(PANEL_KEY, p)
+    if (save) writeStored(key, p)
   }
   function track(e, onMove, onEnd) {
     e.preventDefault(); try { e.target.setPointerCapture(e.pointerId) } catch {} body.classList.add('panel-busy')
@@ -1125,9 +1134,9 @@ function setupPanel() {
     }, () => panel.classList.remove('sizing-' + side))
   })
   // Double-clicking the left edge goes back to the default width.
-  panel.addEventListener('dblclick', (e) => { if (e.target.classList?.contains('ph-w')) { p.w = PANEL_W; apply(true) } })
+  panel.addEventListener('dblclick', (e) => { if (e.target.classList?.contains('ph-w')) { p.w = defaultWidth(); apply(true) } })
   window.addEventListener('resize', () => apply(false))
-  apply(false)
+  syncPanel()
 }
 // User request 2026-12-11: dividers in the list header, which resize the column on their left. Widths in localStorage; the
 // last visible column takes the rest of the row; double-click a divider to go back to the automatic widths.
@@ -1248,6 +1257,7 @@ function pressModes() {
   document.body.classList.toggle('mapmode', MAP_MODES.includes(state.mode))
   document.body.classList.toggle('listmode', state.mode === 'list')
   document.body.classList.toggle('atlasmode', state.mode === 'atlas')
+  syncPanel?.()
   toggleAtlasControls(false)
   if (state.mode !== 'atlas') showAtlasPanel(false)
   $('fit').textContent = 'Fit'
