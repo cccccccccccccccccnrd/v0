@@ -87,7 +87,7 @@ select option { background: #000018; color: var(--ink); }
 #stage { position: relative; min-width: 0; min-height: 0; }
 #space { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 #space.dragging { cursor: grabbing; }
-#atlas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#atlas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 #atlas:active { cursor: grabbing; }
 #atlas.boxing { cursor: cell; }
 @property --atlas-glint { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
