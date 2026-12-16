@@ -761,6 +761,7 @@ async function copyLink() {
 }
 function resetView() {
   Object.assign(state, defaults())
+  if (!mosaic) state.mode = 'galaxy'
   state.expanded.clear(); state.resultLimit = 80; state.area = null
   $('q').value = ''
   for (const key of ['group', 'x', 'y', 'sort', 'show']) $(key).value = state[key]
@@ -1378,7 +1379,7 @@ async function main() {
       atlasSource = null
     }
     $('mode-atlas').hidden = !mosaic
-    if (state.mode === 'atlas' && !mosaic) state.mode = defaults().mode
+    if (state.mode === 'atlas' && !mosaic) state.mode = 'galaxy'
     pressModes(); wire()
     if (state.mode === 'atlas') {
       // Older open tabs may still have automatic camera coordinates on reload.

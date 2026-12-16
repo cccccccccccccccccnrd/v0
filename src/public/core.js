@@ -3,9 +3,9 @@ export const DIMS = 4096
 
 // Default view chosen by the user on 2026-11-09.
 // User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
-// User request 2026-11-29: open in the Clusters view (galaxy), not Axes.
+// Atlas is the landing view; installations without a tile build fall back to Clusters.
 // User request 2026-12-06: the List view sorts by newest upload and shows all statuses unless chosen otherwise.
-export function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
+export function defaults() { return { mode: 'atlas', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
 
 const paths = { galaxy: '/clusters', list: '/lists', scatter: '/axes', atlas: '/atlas' }
 const options = { galaxy: ['group', 'k'], list: ['sort', 'show'], scatter: ['x', 'y'], atlas: [] }
@@ -13,7 +13,7 @@ const options = { galaxy: ['group', 'k'], list: ['sort', 'show'], scatter: ['x',
 // Only the layout goes to the server. Keep search text and shared cameras local
 // to the browser, e.g. /atlas#search/jazz/at/12,76,96.
 export function viewPath(state, camera, home = false) {
-  const path = home && state.mode === 'galaxy' ? '/' : paths[state.mode]
+  const path = home && state.mode === defaults().mode ? '/' : paths[state.mode]
   const parts = [], base = defaults()
   for (const key of options[state.mode]) {
     if (state[key] !== base[key]) parts.push(key, state[key])
@@ -35,7 +35,8 @@ export function viewParams({ pathname, hash }) {
     if (mode) old.set('mode', mode)
     return old
   }
-  const params = new URLSearchParams({ mode: mode || 'galaxy' })
+  const layout = mode || (/^#(group|k)\//.test(hash) ? 'galaxy' : defaults().mode)
+  const params = new URLSearchParams({ mode: layout })
   const parts = hash.slice(1).split('/')
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const key = parts[i], value = parts[i + 1]
@@ -45,7 +46,7 @@ export function viewParams({ pathname, hash }) {
     else if (key === 'at') {
       const coords = value.split(',')
       if (coords.length === 3) ['cx', 'cy', 'px'].forEach((name, j) => params.set(name, coords[j]))
-    } else if (options[mode || 'galaxy'].includes(key)) params.set(key, value)
+    } else if (options[layout].includes(key)) params.set(key, value)
   }
   if (params.has('v') && !params.has('px')) params.set('whole', '1')
   return params

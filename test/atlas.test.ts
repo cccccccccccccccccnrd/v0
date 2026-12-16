@@ -40,6 +40,9 @@ test('layout URLs omit defaults, remember searches and keep old bookmarks readab
     assert.equal(parse(path).get('mode'), mode)
   }
   assert.equal(viewPath(defaults(), null, true), '/')
+  assert.equal(parse('/').get('mode'), 'atlas')
+  assert.equal(parse('/#group/topic').get('mode'), 'galaxy')
+  assert.equal(parse('/#search/jazz').get('mode'), 'atlas')
   const old = parse('/#mode=atlas&group=meaning&x=upload&y=ageNow&k=16&q=a+b&cx=10&cy=20&px=30')
   assert.equal(old.get('mode'), 'atlas')
   assert.equal(old.get('q'), 'a b')
