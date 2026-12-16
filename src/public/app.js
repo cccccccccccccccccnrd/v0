@@ -1,18 +1,13 @@
 import {
   buildDocsInSlices, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
   uniqueLabels, topicCentroids, nearestTopic, lookCentroids, nearestLook, projectPca, nearestPlaced,
-  DURATION_ORDER, formatDuration, formatDate, DAY
+  DURATION_ORDER, formatDuration, formatDate, DAY, defaults, viewPath, viewParams
 } from './core.js'
 
 const $ = (id) => document.getElementById(id)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e }
 
-// Default view chosen by the user on 2026-11-09.
-// User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
-// User request 2026-11-29: open in the Clusters view (galaxy), not Axes.
-// User request 2026-12-06: the List view sorts by newest upload and shows all statuses unless chosen otherwise.
-function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
-
+let mosaic = null, atlasSource = null
 const state = {
   docs: [], idf: null, topics: null, labels: [], pcs: [],
   ...defaults(), resultLimit: 80, expanded: new Set(),
@@ -134,6 +129,12 @@ async function loadSnapshot() {
     const response = await fetch('/api/snapshot', { signal: AbortSignal.timeout(60_000) })
     if (!response.ok) return null
     progress.count = Number(response.headers.get('x-archive-videos')) || progress.count
+    // A site without a tile build keeps the original three layouts. The index
+    // is only IDs in grid order; the normal archive owns all metadata and search.
+    if (response.headers.get('x-atlas') === '1') {
+      atlasSource = Promise.all([import('./atlas.js'), fetch('/api/atlas', { signal: AbortSignal.timeout(30_000) })
+        .then(r => { if (!r.ok) throw Error('No Atlas index'); return r.json() })]).catch(() => null)
+    }
     const snap = await readJson(response, 'snapshot')
     return snap?.version === 1 && Array.isArray(snap.videos) ? snap : null
   } catch { return null }
@@ -221,7 +222,7 @@ function computePcs() {
 
 // ---------- layout ----------
 function layout(animate = true) {
-  if (state.mode === 'list') return
+  if (state.mode === 'list' || state.mode === 'atlas') return
   const docs = state.docs
   let next
   if (['meaning', 'visual'].includes(state.mode) && state.map) {
@@ -266,6 +267,7 @@ function layout(animate = true) {
 }
 
 function fit() {
+  if (state.mode === 'atlas') { mosaic?.fit(); return }
   const p = state.to
   if (!p || !p.length) return
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
@@ -300,6 +302,7 @@ const sy = (y) => y * (state.view.sY ?? state.view.s) + state.view.y
 
 function draw() {
   pending = false
+  if (state.mode === 'atlas') { mosaic?.draw(state.selected, state.hot); return }
   const now = performance.now()
   const { width, height } = size(), dpr = window.devicePixelRatio || 1
   if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) { canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr) }
@@ -663,20 +666,24 @@ canvas.addEventListener('wheel', (e) => {
   requestDraw()
 }, { passive: false })
 canvas.addEventListener('dblclick', fit)
-window.addEventListener('resize', () => { fit() })
+window.addEventListener('resize', () => { if (state.mode !== 'atlas') fit() })
 // User request 2026-11-21 (swapped from 2026-11-18): dragging moves the map (hand); holding the space bar selects an area.
 // S swaps which tool is the default; Shift-drag always selects.
 const boxTool = () => state.boxMode !== state.spaceHeld
-function showTool() { canvas.classList.toggle('boxing', boxTool()); canvas.classList.toggle('panning', !boxTool()) }
+function showTool() {
+  canvas.classList.toggle('boxing', boxTool()); canvas.classList.toggle('panning', !boxTool())
+  $('atlas').classList.toggle('boxing', boxTool())
+}
 function setSpaceHeld(on) { state.spaceHeld = on; showTool() }
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' && state.spaceHeld) { e.preventDefault(); setSpaceHeld(false) } })
 window.addEventListener('blur', () => setSpaceHeld(false))
 window.addEventListener('keydown', (e) => {
   const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   if (e.code === 'Space' && !typing) { e.preventDefault(); if (!state.spaceHeld) setSpaceHeld(true); return }
-  if (e.key === '/' && !typing) { e.preventDefault(); $('q').focus() }
+  if (e.key === '/' && !typing) { e.preventDefault(); if (state.mode === 'atlas') toggleAtlasControls(false); $('q').focus() }
   if (e.key === 'Escape') { if (typing) document.activeElement.blur(); clearAll() }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+  if (state.mode === 'atlas' && e.key.toLowerCase() === 'h' && !e.repeat) toggleAtlasControls()
   if (e.key === 'f' || e.key === 'F') fit()
   if (e.key === 's' || e.key === 'S') setBoxMode(!state.boxMode)
   if (e.key === 'r' || e.key === 'R') randomVideo()
@@ -689,6 +696,7 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- actions ----------
 function zoom(f) {
+  if (state.mode === 'atlas') { mosaic.zoom(f); return }
   const { width, height } = size(), px = (width + leftInset(width)) / 2, py = height / 2
   state.view.x = px - (px - state.view.x) * f; state.view.y = py - (py - state.view.y) * f
   state.view.s *= f; state.view.sY = (state.view.sY ?? state.view.s / f) * f
@@ -706,7 +714,9 @@ function step(dir) {
   if (!order.length) return
   const at = order.indexOf(state.selected)
   const next = at < 0 ? (dir > 0 ? 0 : order.length - 1) : (at + dir + order.length) % order.length
-  if (next >= state.resultLimit && state.mode !== 'list') { state.resultLimit = Math.ceil((next + 1) / 200) * 200; renderResults() }
+  // Random can land hundreds of thousands of cells down the catalogue. Never
+  // materialise that many result rows when stepping to the adjacent match.
+  if (next >= state.resultLimit && state.mode !== 'list' && state.mode !== 'atlas') { state.resultLimit = Math.ceil((next + 1) / 200) * 200; renderResults() }
   select(order[next]); center(order[next])
 }
 function clearAll() {
@@ -742,9 +752,12 @@ function flash(button, text) {
   setTimeout(() => { button.textContent = original; button.classList.remove('done') }, 1400)
 }
 async function copyLink() {
-  saveHash()
-  try { await navigator.clipboard.writeText(location.href); flash($('copy'), 'Copied') }
-  catch { window.prompt('Copy this link', location.href) }
+  const camera = state.mode === 'atlas' && mosaic ? {
+    position: mosaic.position(), video: state.docs[state.selected]?.id
+  } : null
+  const url = new URL(viewPath(state, camera, location.pathname === '/'), location.origin)
+  try { await navigator.clipboard.writeText(url.href); flash($('copy'), 'Copied') }
+  catch { window.prompt('Copy this link', url.href) }
 }
 function resetView() {
   Object.assign(state, defaults())
@@ -767,9 +780,10 @@ function showTooltip(i, px, py) {
   const img = el('img'); img.alt = ''; img.src = `https://i.ytimg.com/vi/${d.id}/hqdefault.jpg` // 480 px, black bars cropped by object-fit
   tip.replaceChildren(img, el('div', '', d.title || 'Untitled'), el('div', 'meta', describe(d)),
     el('div', 'meta', `${CATS.topic.key(d)} · ${d.script} · ${d.verified ? 'verified' : 'unverified'}`))
-  const { width, height } = size()
-  tip.style.left = Math.min(px + 14, width - 372) + 'px'
-  tip.style.top = Math.min(py + 14, height - 300) + 'px'
+  const width = $('stage').clientWidth, height = $('stage').clientHeight
+  const x = px + 374 > width && px > 374 ? px - 374 : Math.min(px + 14, width - 372)
+  tip.style.left = Math.max(0, x) + 'px'
+  tip.style.top = Math.max(0, Math.min(py + 14, height - 300)) + 'px'
   tip.hidden = false
 }
 
@@ -783,6 +797,10 @@ function mapNeighbours(d) {
 }
 
 function select(i) {
+  if (state.mode === 'atlas') {
+    if (i >= 0) $('panel-body').scrollTop = 0
+    else if (state.selected >= 0) showAtlasPanel(false)
+  }
   state.selected = i
   state.near = i >= 0 ? mapNeighbours(state.docs[i]) || neighbours(state.docs, state.docs[i]) : []
   for (const li of $('results').children) li.classList.toggle('current', Number(li.dataset.i) === i)
@@ -791,6 +809,7 @@ function select(i) {
 }
 
 function center(i) {
+  if (state.mode === 'atlas') { mosaic.focus(i); return }
   if (state.mode === 'list') { scrollListTo(i); return }
   const { width, height } = size()
   state.view.x = (width + leftInset(width)) / 2 - state.pos[i * 2] * state.view.s
@@ -805,25 +824,42 @@ function addFilter(token, value) {
   runQuery()
 }
 
+// The hover card uses the same image and title, without focusable links.
+function videoHeader(d, linked = false) {
+  const tag = linked ? 'a' : 'div'
+  const media = el(tag), title = el(tag, 'video-title', d.title || 'Untitled')
+  const img = el('img'); img.alt = ''; img.src = `https://i.ytimg.com/vi/${d.id}/hqdefault.jpg`
+  media.append(img)
+  if (linked) for (const link of [media, title]) {
+    link.href = `https://www.youtube.com/watch?v=${d.id}`
+    link.target = '_blank'; link.rel = 'noopener noreferrer'
+  }
+  return [media, title]
+}
+
 function renderDetail() {
   const box = $('detail')
   if (state.selected < 0) { box.hidden = true; box.replaceChildren(); return }
   const d = state.docs[state.selected]
-  const link = el('a', '', d.title || 'Untitled'); link.href = `https://www.youtube.com/watch?v=${d.id}`; link.target = '_blank'; link.rel = 'noopener noreferrer'
-  const img = el('img'); img.alt = ''; img.src = `https://i.ytimg.com/vi/${d.id}/hqdefault.jpg`
-  const imgLink = el('a'); imgLink.href = link.href; imgLink.target = '_blank'; imgLink.rel = 'noopener noreferrer'; imgLink.append(img)
   const dl = el('dl')
   for (const [k, v] of [['Channel', d.channel || '–'], ['Duration', formatDuration(d.seconds)], ['Uploaded', uploadedText(d)], ['Found', formatDate(d.found)],
     ['Topic', CATS.topic.key(d)], ...(state.map ? [['Meaning', `${CATS.meaning.key(d)} › ${CATS.meaningSub.key(d)}`], ...(state.map.maps.image ? [['Thumbnail content', CATS.visual.key(d)]] : []), ['Title kind', CATS.titleKind.key(d)]] : []), ['Thumbnail look', CATS.look.key(d)], ['Writing', d.script], ['Search term', d.term || '–'], ['Status', d.verified ? 'verified zero' : d.fromOldCrawler ? 'unverified (found by the 2024–25 crawler)' : 'unverified (looked like zero once)']]) dl.append(el('dt', '', k), el('dd', '', v))
   const actions = el('div', 'actions')
-  for (const [label, key] of [['Same channel', 'channel'], ['Same topic', 'topic'], ...(state.map ? [['Same meaning', 'meaningSub']] : []), ['Same look', 'look'], ['Same term', 'term']]) {
+  const visual = state.mode === 'atlas' && state.map?.maps.image ? [['Same content', 'visual']] : []
+  for (const [label, key] of [...visual, ['Same channel', 'channel'], ['Same topic', 'topic'], ...(state.map ? [['Same meaning', 'meaningSub']] : []), ['Same look', 'look'], ['Same term', 'term']]) {
     const b = el('button', '', label); b.type = 'button'
     b.addEventListener('click', () => addFilter(CATS[key].token, CATS[key].key(d)))
+    actions.append(b)
+  }
+  if (state.mode !== 'atlas' && mosaic?.has(d.i)) {
+    const b = el('button', '', 'Show in Atlas'); b.type = 'button'
+    b.addEventListener('click', () => setMode('atlas', d.i))
     actions.append(b)
   }
   const close = el('button', '', 'Close'); close.type = 'button'; close.addEventListener('click', () => select(-1)); actions.append(close)
   const near = el('ol')
   for (const [n, s] of state.near) {
+    if (state.mode === 'atlas' && !mosaic.has(n.i)) continue
     const li = el('li', '', `${n.title || 'Untitled'} (${Math.round(s * 100)}%)`); li.tabIndex = 0
     li.addEventListener('click', () => { select(n.i); center(n.i) })
     li.addEventListener('keydown', (e) => { if (e.key === 'Enter') { select(n.i); center(n.i) } })
@@ -834,7 +870,7 @@ function renderDetail() {
   const next = el('button', '', 'Next'); next.type = 'button'; next.title = 'Next match (→ or J)'; next.addEventListener('click', () => step(1))
   prev.disabled = next.disabled = !n || (n === 1 && at === 0)
   nav.append(prev, el('span', 'count', at >= 0 ? `${(at + 1).toLocaleString('en-US')} of ${n.toLocaleString('en-US')}` : `not in ${n.toLocaleString('en-US')} matches`), next)
-  box.replaceChildren(nav, imgLink, link, dl, actions, el('h2', '', state.near.length ? (d.m?.text >= 0 ? 'Similar by meaning' : 'Similar titles') : 'No similar titles'), near)
+  box.replaceChildren(nav, ...videoHeader(d, true), dl, actions, el('h2', '', state.near.length ? (d.m?.text >= 0 ? 'Similar by meaning' : 'Similar titles') : 'No similar titles'), near)
   box.hidden = false
 }
 
@@ -843,9 +879,12 @@ function runQuery() {
   state.query = $('q').value
   state.resultLimit = 80
   state.match = matcher(state.query, { topic: CATS.topic.key, look: CATS.look.key, meaning: CATS.meaning.key, sub: CATS.meaningSub.key, visual: CATS.visual.key, kind: CATS.titleKind.key, repost: CATS.repost.key, gone: CATS.gone.key, reuse: CATS.reuse.key })
-  state.matched = state.match || state.area ? Uint8Array.from(state.docs, (d) => (!state.match || state.match(d)) && (!state.area || state.area[d.i]) ? 1 : 0) : null
+  const inAtlas = state.mode === 'atlas'
+  state.matched = state.match || state.area || inAtlas ? Uint8Array.from(state.docs, d =>
+    (!inAtlas || mosaic.has(d.i)) && (!state.match || state.match(d)) && (!state.area || state.area[d.i]) ? 1 : 0) : null
+  if (inAtlas) mosaic.filter(state.matched)
   state.listDirty = true
-  renderResults(); renderList(); renderFacets(); renderDetail(); saveHash(); requestDraw()
+  renderResults(); renderList(); renderFacets(); renderDetail(); saveView(); requestDraw()
 }
 
 function current() { return state.matched ? state.docs.filter((d) => state.matched[d.i]) : state.docs }
@@ -854,7 +893,8 @@ function renderResults() {
   const list = current()
   const channels = new Set(list.map((d) => d.channelId || d.channel)).size
   const verified = list.filter((d) => d.verified).length
-  $('summary').textContent = `${list.length.toLocaleString('en-US')} of ${state.docs.length.toLocaleString('en-US')} videos · ${channels.toLocaleString('en-US')} channels · ${verified.toLocaleString('en-US')} verified`
+  const scope = state.mode === 'atlas' ? mosaic.total.toLocaleString('en-US') + ' in Atlas' : state.docs.length.toLocaleString('en-US') + ' videos'
+  $('summary').textContent = `${list.length.toLocaleString('en-US')} of ${scope} · ${channels.toLocaleString('en-US')} channels · ${verified.toLocaleString('en-US')} verified`
   const chip = $('area')
   chip.hidden = !state.area
   if (state.area) {
@@ -890,7 +930,8 @@ function renderResults() {
 function renderFacets() {
   const list = current()
   const frag = document.createDocumentFragment()
-  for (const key of [...(state.map ? ['meaning', 'gone', 'reuse', 'titleKind', 'repost'] : []), 'topic', 'look', 'script', 'year', 'duration', 'channel', 'term', 'status']) {
+  const visual = state.mode === 'atlas' && state.map?.maps.image ? ['visual'] : []
+  for (const key of [...visual, ...(state.map ? ['meaning', 'gone', 'reuse', 'titleKind', 'repost'] : []), 'topic', 'look', 'script', 'year', 'duration', 'channel', 'term', 'status']) {
     const cat = CATS[key]
     let rows = countBy(list, cat.key)
     if (cat.sort) rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])))
@@ -1153,15 +1194,11 @@ function fill(select, options, value) {
   select.replaceChildren(...Object.entries(options).map(([k, v]) => { const o = el('option', '', v.label ?? v); o.value = k; return o }))
   select.value = value
 }
-function saveHash() {
-  const p = new URLSearchParams({ mode: state.mode, group: state.group, x: state.x, y: state.y, k: String(state.k) })
-  if (state.sort !== defaults().sort) p.set('sort', state.sort)
-  if (state.show !== defaults().show) p.set('show', state.show)
-  if (state.query) p.set('q', state.query)
-  history.replaceState(null, '', '#' + p)
+function saveView() {
+  const url = viewPath(state, null, location.pathname === '/')
+  if (url !== location.pathname + location.search + location.hash) history.replaceState(null, '', url)
 }
-function readHash() {
-  const p = new URLSearchParams(location.hash.slice(1))
+function readView(p) {
   // Meaning and Visual are hidden for now (user request 2026-12-06), so old links to them open the default view.
   if (MODES.includes(p.get('mode'))) state.mode = p.get('mode')
   if (SORTS[p.get('sort')]) state.sort = p.get('sort')
@@ -1172,23 +1209,66 @@ function readHash() {
   if (p.get('q')) $('q').value = p.get('q')
 }
 const MAP_MODES = ['meaning', 'visual']
-const MODES = ['list', 'scatter', 'galaxy']
+const MODES = ['list', 'scatter', 'galaxy', 'atlas']
 const MAP_GROUPS = ['meaning', 'meaningSub', 'visual', 'titleKind', 'gone', 'reuse', 'repost']
+let previewTimer
+function previewAtlas(i) {
+  const preview = $('atlas-preview')
+  clearTimeout(previewTimer)
+  preview.hidden = true
+  preview.replaceChildren()
+  if (i < 0 || document.body.matches('.atlas-expanded, .atlas-clean')) return
+  // Only request a thumbnail after the pointer settles on one cell.
+  previewTimer = setTimeout(() => {
+    preview.replaceChildren(...videoHeader(state.docs[i]))
+    preview.hidden = false
+  }, 130)
+}
+function showAtlasPanel(open) {
+  previewAtlas(-1)
+  document.body.classList.toggle('atlas-expanded', open)
+  const button = $('atlas-panel')
+  button.setAttribute('aria-expanded', String(open))
+  button.title = open ? 'Collapse panel' : 'Show matches'
+  button.setAttribute('aria-label', button.title)
+}
+function toggleAtlasControls(hide = !document.body.classList.contains('atlas-clean')) {
+  if (hide) previewAtlas(-1)
+  document.body.classList.toggle('atlas-clean', hide)
+  $('atlas-ui').textContent = hide ? 'Show controls' : 'Hide controls'
+  $('atlas-ui').setAttribute('aria-pressed', String(hide))
+}
 function pressModes() {
   document.body.classList.toggle('scatter', state.mode === 'scatter')
   document.body.classList.toggle('mapmode', MAP_MODES.includes(state.mode))
   document.body.classList.toggle('listmode', state.mode === 'list')
+  document.body.classList.toggle('atlasmode', state.mode === 'atlas')
+  toggleAtlasControls(false)
+  if (state.mode !== 'atlas') showAtlasPanel(false)
+  $('fit').textContent = 'Fit'
+  $('atlas').hidden = state.mode !== 'atlas'
   $('list').hidden = state.mode !== 'list'
   for (const m of [...MODES, ...MAP_MODES]) $('mode-' + m).setAttribute('aria-pressed', String(state.mode === m))
   // User request 2026-12-06: Meaning and Visual hidden for now (the code and /api/map stay; Group by still offers the clusters).
   $('mode-meaning').hidden = $('mode-visual').hidden = true
 }
-function setMode(mode) {
-  const wasList = state.mode === 'list'
+function setMode(mode, focus = -1) {
+  const previous = state.mode
+  if (mode === 'atlas' && !mosaic) return
+  mosaic?.leave()
+  state.hover = state.hot = -1; showTooltip(-1)
   state.mode = mode
   pressModes()
-  if (state.loaded && (wasList || mode === 'list')) { state.listDirty = true; renderResults(); renderList(); renderDetail() }
-  layout(); saveHash()
+  if (mode === 'atlas') {
+    if (!mosaic.has(state.selected)) select(-1)
+    mosaic.open(focus)
+  }
+  if (previous === 'atlas' || mode === 'atlas') {
+    runQuery()
+    if (mode === 'atlas') $('panel-body').scrollTop = 0
+  }
+  else if (state.loaded && (previous === 'list' || mode === 'list')) { state.listDirty = true; renderResults(); renderList(); renderDetail() }
+  layout(); saveView()
 }
 
 function wire() {
@@ -1196,19 +1276,18 @@ function wire() {
   fill($('x'), NUMS, state.x)
   fill($('y'), NUMS, state.y)
   fill($('k'), Object.fromEntries([8, 16, 24, 32, 48, 64].map((n) => [n, `${n} clusters`])), String(state.k))
-  $('mode-galaxy').addEventListener('click', () => setMode('galaxy'))
+  $('atlas-ui').addEventListener('click', () => toggleAtlasControls())
+  $('atlas-panel').addEventListener('click', () => showAtlasPanel(!document.body.classList.contains('atlas-expanded')))
   for (const m of MAP_MODES) $('mode-' + m).addEventListener('click', () => setMode(m))
-  $('mode-scatter').addEventListener('click', () => setMode('scatter'))
-  $('mode-list').addEventListener('click', () => setMode('list'))
   fill($('sort'), SORTS, state.sort)
   fill($('show'), SHOWS, state.show)
-  $('sort').addEventListener('change', (e) => { state.sort = e.target.value; state.listDirty = true; renderList(); saveHash() })
-  $('show').addEventListener('change', (e) => { state.show = e.target.value; state.listDirty = true; renderList(); saveHash() })
+  $('sort').addEventListener('change', (e) => { state.sort = e.target.value; state.listDirty = true; renderList(); saveView() })
+  $('show').addEventListener('change', (e) => { state.show = e.target.value; state.listDirty = true; renderList(); saveView() })
   // Column headings sort too: a second click on the same column reverses it.
   for (const b of document.querySelectorAll('#list-head [data-sort]')) b.addEventListener('click', () => {
     const col = b.dataset.sort, cur = SORTS[state.sort]
     state.sort = Object.keys(SORTS).find((k) => SORTS[k].col === col && (cur.col !== col || k !== state.sort))
-    $('sort').value = state.sort; state.listDirty = true; renderList(); saveHash()
+    $('sort').value = state.sort; state.listDirty = true; renderList(); saveView()
   })
   let scrolling = false
   $('list-body').addEventListener('scroll', () => { if (!scrolling) { scrolling = true; requestAnimationFrame(() => { scrolling = false; drawListRows() }) } })
@@ -1219,12 +1298,12 @@ function wire() {
   $('random').addEventListener('click', randomVideo)
   $('copy').addEventListener('click', copyLink)
   $('reset').addEventListener('click', resetView)
-  $('group').addEventListener('change', (e) => { state.group = e.target.value; layout(); saveHash() })
-  $('x').addEventListener('change', (e) => { state.x = e.target.value; layout(); saveHash() })
-  $('y').addEventListener('change', (e) => { state.y = e.target.value; layout(); saveHash() })
+  $('group').addEventListener('change', (e) => { state.group = e.target.value; layout(); saveView() })
+  $('x').addEventListener('change', (e) => { state.x = e.target.value; layout(); saveView() })
+  $('y').addEventListener('change', (e) => { state.y = e.target.value; layout(); saveView() })
   $('k').addEventListener('change', (e) => {
     state.k = Number(e.target.value); computeTopics()
-    runQuery(); renderDetail(); layout(); saveHash()
+    runQuery(); renderDetail(); layout(); saveView()
   })
   let timer
   $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runQuery, 120) })
@@ -1233,8 +1312,17 @@ function wire() {
 }
 
 async function main() {
-  readHash()
+  const initial = viewParams(location)
+  readView(initial)
   pressModes()
+  // Let visitors choose a layout while the archive is still loading. Defer
+  // drawing and querying until the documents and tile index are ready.
+  for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => {
+    if (document.body.classList.contains('loading')) {
+      state.mode = mode
+      pressModes()
+    } else setMode(mode)
+  })
   try {
     // The newest archive page is fetched alongside the snapshot: usually all videos found since the bake fit in it.
     const firstPage = fetchPage(null)
@@ -1266,7 +1354,42 @@ async function main() {
     await prepStep(0.77, computeLooks)
     await prepStep(0.78, computePcs)
     await prepStep(0.83, buildAtlas)
-    wire(); runQuery()
+    if (atlasSource) {
+      try {
+        const source = await atlasSource
+        if (source) mosaic = source[0].createAtlas($('atlas'), source[1], docs, {
+          invalidate: requestDraw, boxing: boxTool, preview: previewAtlas,
+          select(i) {
+            if (i < 0 || (i === state.selected && document.body.matches('.atlas-expanded:not(.atlas-clean)'))) {
+              select(-1)
+              return
+            }
+            toggleAtlasControls(false)
+            showAtlasPanel(true)
+            select(i)
+            mosaic.focus(i, { keepZoom: true })
+          },
+          area(mask) {
+            if (!mask.some((v, i) => v && (!state.match || state.match(docs[i])))) return
+            state.area = mask; runQuery(); select(state.order[0])
+          }
+        })
+      } catch (error) { console.warn('Atlas unavailable:', error) }
+      atlasSource = null
+    }
+    $('mode-atlas').hidden = !mosaic
+    if (state.mode === 'atlas' && !mosaic) state.mode = defaults().mode
+    pressModes(); wire()
+    if (state.mode === 'atlas') {
+      // Older open tabs may still have automatic camera coordinates on reload.
+      const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload'
+      const params = reload ? new URLSearchParams() : initial
+      const id = params.get('v')
+      const i = id ? docs.findIndex(d => d.id === id) : -1
+      mosaic.open(i, params)
+      if (mosaic.has(i)) select(i)
+    }
+    runQuery()
     // User request 2026-11-21: videos appear in batches per frame instead of all at once. 500 per frame took over 400
     // frames at 206k videos, so since 2026-12-05 a batch is a 45th of the archive (at least 500): about 0.75 s.
     state.shown = 0

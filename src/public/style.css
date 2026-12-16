@@ -87,6 +87,54 @@ select option { background: #000018; color: var(--ink); }
 #stage { position: relative; min-width: 0; min-height: 0; }
 #space { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 #space.dragging { cursor: grabbing; }
+#atlas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#atlas:active { cursor: grabbing; }
+#atlas.boxing { cursor: cell; }
+@property --atlas-glint { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes atlas-glint { to { --atlas-glint: 360deg; } }
+/* Cursor picker ring, with a transparent centre for the live mosaic. */
+.atlas-ring {
+  position: absolute; top: 0; left: 0; pointer-events: none;
+  padding: 2px;
+  background: conic-gradient(from var(--atlas-glint), #8d9196, #f4f5f7, #a9adb2, #fff, #7c8085, #e6e8eb, #9ea2a7, #fff, #8d9196);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.atlas-ring.atlas-hover { border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-ring { animation: atlas-glint 4s linear infinite; }
+}
+#atlas-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#atlas-controls button { width: 30px; padding: 0; font-size: 16px; }
+body:not(.atlasmode) #atlas-controls, body.atlasmode :is(#space, .galaxy-only, #controls label) { display: none; }
+/* The mosaic is the background, not a column between two panels. Keep the
+   controls above it without reflowing or moving the camera on open/close. */
+body.atlasmode { display: block; height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+body.atlasmode #stage { position: fixed; inset: 0; }
+body.atlasmode #left { max-height: calc(100% - 64px); }
+body:not(.atlasmode) :is(#atlas-ui, #atlas-panel),
+body.atlasmode.atlas-clean :is(#panel, #left, #tooltip) { display: none; }
+body.atlasmode :is(#controls, #actions, #panel) {
+  background-color: rgb(3 3 12 / .87); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+body.atlasmode #panel:not(.floating) {
+  position: fixed; top: 12px; right: 12px; width: min(var(--panel-w, 460px), 50vw - 56px); height: calc(100% - 24px);
+  border: 1px solid var(--glass-edge); border-radius: var(--radius); z-index: 20;
+}
+body.atlasmode:not(.atlas-expanded) #panel { height: auto; }
+body.atlasmode:not(.atlas-expanded) #panel-body { flex: none; padding-bottom: 0; }
+/* A preview that grows under the pointer must not steal the canvas hover. */
+body.atlasmode #panel:has(#atlas-preview:not([hidden])) { pointer-events: none; }
+body.atlasmode #panel :is(.search, #atlas-panel, #panel-grip, .ph) { pointer-events: auto; }
+body.atlasmode:not(.atlas-expanded) #panel-body:has(#atlas-preview[hidden]),
+body.atlasmode:not(.atlas-expanded) #panel-body > :not(#atlas-preview),
+body.atlasmode:not(.atlas-expanded) #panel :is(.ph-s, .ph-se) { display: none; }
+body.atlasmode .search input { padding-right: 88px; }
+body.atlasmode #q-clear { right: 48px; }
+#atlas-panel { position: absolute; z-index: 4; right: 12px; top: 13px; width: 26px; height: 26px; padding: 0; }
+#atlas-panel::after { content: ''; display: inline-block; width: 7px; height: 7px; border-right: 1px solid; border-bottom: 1px solid; transform: translateY(-2px) rotate(45deg); }
+#atlas-panel[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
+#atlas-ui { position: absolute; left: 12px; bottom: 12px; z-index: 3; background-color: rgb(3 3 12 / .86); }
 #space.boxing { cursor: cell; }
 #space.panning { cursor: grab; }
 #space.panning.dragging { cursor: grabbing; }
@@ -117,6 +165,8 @@ select option { background: #000018; color: var(--ink); }
   border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--gloss), var(--glass-strong);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.35);
 }
+#controls .row:has(#mode-atlas:not([hidden])) { width: 100%; }
+#controls .row:has(#mode-atlas:not([hidden])) button { padding-inline: 5px; flex: 1 0 auto; }
 #controls .row button { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; padding: 4px 8px; }
 #controls .row button:not([aria-pressed="true"]) { background: none; border-color: transparent; box-shadow: none; color: var(--ink-3); }
 #controls .row button:not([aria-pressed="true"]):hover { color: var(--ink); }
@@ -236,7 +286,7 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
   -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
   border: 1px solid var(--glass-edge); border-radius: var(--radius); box-shadow: var(--shadow);
 }
-#tooltip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; margin-bottom: 5px; background: #000; border-radius: 8px; }
+#tooltip img { display: block; margin-bottom: 5px; }
 #tooltip .meta, .meta { color: var(--ink-3); }
 #loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-2); margin: 0; padding: 8px 16px; border-radius: 999px;
   background: var(--gloss), rgb(0 0 20 / 0.7); border: 1px solid var(--glass-edge); box-shadow: 0 0 2em rgb(0 0 255 / 0.2); }
@@ -244,7 +294,7 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 /* The panel is a frame (grip on top, resize handles on its edges) around #panel-body, which scrolls (user request 2026-12-11:
    the right panel draggable, movable and resizable). Docked it fills the grid's right column; .floating takes it out of the grid,
    at the position and size the user dragged it to (--px, --py, --pw, --ph, set by app.js). */
-#panel-body { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 24px; display: flex; flex-direction: column; gap: 12px; }
+#panel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 24px; display: flex; flex-direction: column; gap: 12px; }
 #panel {
   position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
   background: linear-gradient(180deg, rgb(0 0 0 / 0.8), rgb(4 4 12 / 0.6) 60%, rgb(0 0 255 / 0.05)), rgb(0 0 0 / 0.55);
@@ -252,8 +302,8 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
   border-left: 1px solid var(--glass-edge); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.06), -2em 0 6em rgb(0 0 255 / 0.04);
 }
 /* Search (user requests 2026-12-08): a plain rectangle, no title, the full width of the side panel with no padding,
-   stuck to the top and staying there while the panel scrolls (solid backing so the lists pass underneath). */
-.search { display: block; position: sticky; top: 0; z-index: 2; margin: 0 -14px; background: #000; flex: none; }
+   Keep the search and clear button above the scroller so its scrollbar cannot shift the controls. */
+.search { display: block; position: sticky; top: 0; z-index: 2; background: #000; flex: none; }
 /* Taller, no gloss, and a bottom line as quiet as the other dividers (user request 2026-12-08). */
 .search input { display: block; width: 100%; cursor: text; border-radius: 0; border-width: 0 0 1px; padding: 2px 14px 11px; min-height: 0; background: none; font-size: 16px; }
 /* Larger text (user request 2026-12-11: 18 px, was 12; 16 px since 2026-12-12, "lil smaller"). Lower (user request 2026-12-12), and the text starts about 8 px under the
@@ -292,12 +342,14 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
 .more-button { display: block; width: fit-content; margin: 6px auto 0; text-align: center; }
 
 #detail[hidden], #tooltip[hidden], #loading[hidden] { display: none; }
-#detail {
+#detail, #atlas-preview:not([hidden]) {
   padding: 10px; display: flex; flex-direction: column; gap: 7px;
   background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(0 0 0 / 0) 30%, rgb(0 0 255 / 0.08)), rgb(0 0 0 / 0.6);
   border: 1px solid var(--glass-edge); border-radius: var(--radius); box-shadow: var(--shadow);
 }
-#detail img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 8px; }
+#atlas-preview { margin-bottom: 12px; }
+.video-title { overflow-wrap: anywhere; }
+#detail img, #atlas-preview img, #tooltip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 8px; }
 #detail .actions { display: flex; flex-wrap: wrap; gap: 5px; }
 #detail .nav { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
 #detail .nav .count { text-align: center; color: var(--ink-2); font-variant-numeric: tabular-nums; }
@@ -332,6 +384,21 @@ h2 { font-size: 11px; font-weight: 600; color: var(--ink-3); margin: 0 0 5px; te
   #stage { display: flex; flex-direction: column; }
   #stage { width: 100vw; overflow: hidden; }
   #space { position: relative; height: 62vh; flex: none; width: 100%; min-width: 0; }
+  body.atlasmode #left { position: absolute; width: min(260px, calc(100% - 24px)); margin: 0; overflow: auto; max-height: calc(100% - 80px); }
+  body.atlasmode #brand { font-size: 22px; }
+  body.atlasmode #panel:is(.floating, :not(.floating)) {
+    position: fixed; inset: auto 10px 10px; width: auto; height: auto; z-index: 20;
+    max-height: max(100px, 50dvh - 56px); overflow: hidden; border-radius: var(--radius); border: 1px solid var(--glass-edge);
+  }
+  body.atlasmode #panel-body { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; }
+  body.atlasmode .search input { padding-top: 11px; }
+  body.atlasmode #q-clear { top: 50%; }
+  body.atlasmode #atlas-panel { top: 9px; }
+  body.atlasmode #atlas-ui { inset: 12px 12px auto auto; }
+  @media (max-width: 400px) {
+    body.atlasmode #atlas-ui { top: 10px; }
+    body.atlasmode #brand { font-size: 19px; }
+  }
   #list { position: relative; inset: auto; height: 70vh; margin: 0 8px; }
   #list-head, .lrow { grid-template-columns: 64px minmax(0, 1fr) 84px 84px; gap: 10px; }
   #list-head > :nth-child(n+5), .lrow > :nth-child(n+5) { display: none; }

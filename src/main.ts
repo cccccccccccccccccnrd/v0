@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, statfs } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -20,7 +21,9 @@ while (store.retireChannels()) { /* Drain old unproductive source slots before a
 await seedFile(store, new URL('./seeds.txt', import.meta.url))
 const controller = new AbortController()
 const snapshotFile = resolve(cfg.dataDir, 'snapshot.json.gz')
-const { server, stopping } = createApp(store, resolve(cfg.dataDir, 'analysis', 'map.json.gz'), snapshotFile)
+const atlasDir = resolve(cfg.dataDir, 'atlas')
+const { server, stopping } = createApp(store, resolve(cfg.dataDir, 'analysis', 'map.json.gz'), snapshotFile,
+  existsSync(resolve(atlasDir, 'index.json.gz')) ? atlasDir : '')
 store.setMeta('heartbeat', String(Date.now()))
 const beat = setInterval(() => { store.setMeta('heartbeat', String(Date.now())) }, 15_000)
 store.replenishLegacy()

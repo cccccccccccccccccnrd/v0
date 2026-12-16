@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { gunzipSync, gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { VIDEO_ID } from './config.ts'
@@ -14,17 +15,23 @@ export function decodeCursor(value: string | null) {
 }
 // User decision 2026-11-20: the analysis map (positions, clusters, names, similar videos) is computed offline on the user's Mac
 // and copied to DATA_DIR/analysis/map.json.gz; this server only serves the file.
-export function createApp(store: Store, mapFile = '', snapshotFile = '') {
+export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDir = '') {
   let stopping = false
   // Pre-gzipped files written by other jobs: the offline map and, since 2026-11-21, the hourly dashboard snapshot (bake.ts).
   const gzFiles = new Map([['/api/map', { file: mapFile, missing: 'No analysis map yet' }], ['/api/snapshot', { file: snapshotFile, missing: 'No snapshot yet' }]])
+  // Opt in with an offline build. Only the cell index and numbered JPEG tiles are
+  // website assets; the build catalogue, preview cache and originals stay private.
+  if (atlasDir) gzFiles.set('/api/atlas', { file: join(atlasDir, 'index.json.gz'), missing: 'No Atlas yet' })
   const gzCache = new Map<string, { mtime: number; gz: Buffer }>()
   // User decision 2026-11-21: one version only. The dashboard is the root page; the crawler status page moved to /status.
   const assets = new Map([
     ['/', ['index.html', 'text/html; charset=utf-8']],
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+    ['/atlas.js', ['atlas.js', 'text/javascript; charset=utf-8']],
+    ['/atlas-tiles.js', ['atlas-tiles.js', 'text/javascript; charset=utf-8']],
     ['/core.js', ['core.js', 'text/javascript; charset=utf-8']],
     ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+    ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
     ['/status', ['status.html', 'text/html; charset=utf-8']],
     ['/status.js', ['status.js', 'text/javascript; charset=utf-8']],
     ['/status.css', ['status.css', 'text/css; charset=utf-8']],
@@ -34,6 +41,10 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '') {
     ['/script.ttf', ['script.ttf', 'font/ttf']],
     ['/garamond.woff2', ['garamond.woff2', 'font/woff2']]
   ])
+  for (const path of ['/lists', '/axes', '/clusters', ...(atlasDir ? ['/atlas'] : [])]) {
+    assets.set(path, assets.get('/')!)
+    assets.set(path + '/', assets.get('/')!)
+  }
   const server = createServer(async (req, res) => {
     const acceptsGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))
     async function send(status: number, data: unknown, compress = false) {
@@ -45,7 +56,7 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '') {
     }
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('referrer-policy', 'no-referrer')
-    res.setHeader('content-security-policy', "default-src 'self'; img-src https://i.ytimg.com; style-src 'self'; script-src 'self'; frame-ancestors https://cnrd.computer https://www.cnrd.computer; base-uri 'none'; form-action 'self'")
+    res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' https://i.ytimg.com; style-src 'self'; script-src 'self'; frame-ancestors https://cnrd.computer https://www.cnrd.computer; base-uri 'none'; form-action 'self'")
     if (!['GET','HEAD'].includes(req.method || '')) { res.setHeader('allow','GET, HEAD'); send(405, { error: 'Read-only API' }); return }
     if ((req.url?.length || 0) > 4096) { send(414, { error: 'URL too long' }); return }
     try {
@@ -53,7 +64,17 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '') {
       const asset = assets.get(url.pathname)
       // Old shared links to the dashboard keep working.
       if (url.pathname === '/v2') { res.writeHead(301, { location: '/' + url.search }); res.end(); return }
-      if (asset) {
+      const tile = atlasDir && /^\/atlas\/(1|2|4|8|16|32|64|128)\/(\d{1,5}_\d{1,5}\.jpg)$/.exec(url.pathname)
+      if (tile) {
+        let image: Buffer
+        try { image = await readFile(join(atlasDir, tile[1], tile[2])) }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          return void send(404, { error: 'No such tile' })
+        }
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': image.length, 'cache-control': 'private, max-age=3600' })
+        res.end(req.method === 'HEAD' ? undefined : image)
+      } else if (asset) {
         let contents: Buffer
         // The licensed script font is not in the public repository; a missing optional asset is a 404, not a 500.
         try { contents = await readFile(new URL('./public/' + asset[0], import.meta.url)) }
@@ -91,7 +112,10 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '') {
         if (cached.gz.length >= 4) headers['x-json-length'] = String(cached.gz.readUInt32LE(cached.gz.length - 4))
         // User request 2026-12-05: the pill shows megabytes over the network, so it also needs the gzip size.
         if (acceptsGzip) headers['x-gz-length'] = String(cached.gz.length)
-        if (url.pathname === '/api/snapshot') headers['x-archive-videos'] = String(store.videoTotal())
+        if (url.pathname === '/api/snapshot') {
+          headers['x-archive-videos'] = String(store.videoTotal())
+          if (atlasDir) headers['x-atlas'] = '1'
+        }
         if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return }
         res.writeHead(200, { ...headers, ...(acceptsGzip ? { 'content-encoding': 'gzip' } : {}) })
         res.end(req.method === 'HEAD' ? undefined : acceptsGzip ? cached.gz : gunzipSync(cached.gz))

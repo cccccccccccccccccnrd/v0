@@ -34,7 +34,7 @@ test('HTTP uses bounded keyset pagination and exposes health, status, and CSP-pr
   // Aston Script (commercial) is deployed from a licensed local copy and is absent from the public repository.
   const script = existsSync(new URL('../src/public/script.ttf', import.meta.url))
   if (!script) assert.equal((await fetch(base+'/script.ttf')).status, 404)
-  for(const path of ['/','/app.js','/core.js','/style.css','/status','/status.js','/status.css','/sharp.woff',...(script ? ['/script.ttf'] : []),'/garamond.woff2','/api/status','/healthz']){
+  for(const path of ['/','/lists','/axes','/clusters','/app.js','/core.js','/style.css','/favicon.svg','/status','/status.js','/status.css','/sharp.woff',...(script ? ['/script.ttf'] : []),'/garamond.woff2','/api/status','/healthz']){
     const response=await fetch(base+path)
     assert.equal(response.status,200,path)
     assert.ok(response.headers.get('content-security-policy')?.includes("script-src 'self'"))

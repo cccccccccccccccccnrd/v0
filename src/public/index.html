@@ -7,12 +7,15 @@
     <meta name="description" content="software that facilitates the downloading of video content that has not been viewed yet. exhibited as a video installation that displays a montage of the dataset on an inaccessible screen." />
     <meta property="og:title" content="v0 engine 4 arranging data into lists" />
     <meta property="og:description" content="software that facilitates the downloading of video content that has not been viewed yet. exhibited as a video installation that displays a montage of the dataset on an inaccessible screen." />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body class="loading">
     <div id="stage">
       <canvas id="space" aria-label="Interactive map of archived zero-view videos. Use the search panel for a text list." role="img"></canvas>
+      <canvas id="atlas" hidden aria-label="Thumbnail atlas. Scroll or pinch to zoom, drag to move, Shift-drag to filter an area."></canvas>
+      <button id="atlas-ui" type="button" title="Toggle controls (H)" aria-pressed="false">Hide controls</button>
       <div id="left">
       <h1 id="brand"><a href="/" title="Reset to the default view · Logo font: Web437 Sharp PC3K Alt-2x by VileR (int10h.org), CC BY-SA 4.0">?v=0</a></h1>
       <div id="controls" aria-label="Space controls">
@@ -20,14 +23,20 @@
           <button type="button" id="mode-list" aria-pressed="false">Lists</button>
           <button type="button" id="mode-scatter" aria-pressed="false">Axes</button>
           <button type="button" id="mode-galaxy" aria-pressed="true">Clusters</button>
-          <button type="button" id="mode-meaning" aria-pressed="false" title="Map by title meaning, computed offline">Meaning</button>
-          <button type="button" id="mode-visual" aria-pressed="false" title="Map by thumbnail content, computed offline">Visual</button>
+          <button type="button" id="mode-atlas" aria-pressed="false" title="Explore similar thumbnails on a grid">Atlas</button>
+          <button type="button" id="mode-meaning" hidden aria-pressed="false" title="Map by title meaning, computed offline">Meaning</button>
+          <button type="button" id="mode-visual" hidden aria-pressed="false" title="Map by thumbnail content, computed offline">Visual</button>
         </div>
         <label class="galaxy-only">Group by <select id="group"></select></label>
         <label class="scatter-only">X <select id="x"></select></label>
         <label class="scatter-only">Y <select id="y"></select></label>
         <label class="list-only">Sort <select id="sort"></select></label>
         <label class="list-only">Show <select id="show"></select></label>
+        <div id="atlas-controls">
+          <button id="atlas-minus" type="button" aria-label="Zoom out">−</button>
+          <span id="atlas-info" role="status"></span>
+          <button id="atlas-plus" type="button" aria-label="Zoom in">+</button>
+        </div>
         <label class="map-only">Title topics <select id="k"></select></label>
       </div>
       <div id="actions" role="toolbar" aria-label="Actions">
@@ -65,11 +74,12 @@
     </div>
     <aside id="panel">
       <div id="panel-grip" title="Drag to move the panel · double-click to dock it on the right again"></div>
-      <div id="panel-body">
       <label class="search">
         <input id="q" type="search" aria-label="Search" autocomplete="off" spellcheck="false" placeholder="words, channel:x, year:&lt;2015" />
         <button type="button" id="q-clear" aria-label="Clear search" title="Clear search"></button>
       </label>
+      <div id="panel-body">
+      <div id="atlas-preview" hidden></div>
       <p id="summary" role="status" aria-live="polite"></p>
       <p id="area" hidden></p>
       <section id="detail" hidden></section>
@@ -79,6 +89,7 @@
       </section>
       <section id="facets"></section>
       </div>
+      <button id="atlas-panel" type="button" aria-controls="panel-body" aria-expanded="false" aria-label="Show matches" title="Show matches"></button>
     </aside>
   </body>
 </html>

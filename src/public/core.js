@@ -1,5 +1,55 @@
 // yt0 dashboard analysis core: pure functions, no DOM. Imported by app.js and by tests.
 export const DIMS = 4096
+
+// Default view chosen by the user on 2026-11-09.
+// User request 2026-11-28: open grouped by the offline meaning clusters; Title topic stays in the menu.
+// User request 2026-11-29: open in the Clusters view (galaxy), not Axes.
+// User request 2026-12-06: the List view sorts by newest upload and shows all statuses unless chosen otherwise.
+export function defaults() { return { mode: 'galaxy', group: 'meaning', x: 'upload', y: 'ageNow', k: 16, sort: 'newest', show: 'all' } }
+
+const paths = { galaxy: '/clusters', list: '/lists', scatter: '/axes', atlas: '/atlas' }
+const options = { galaxy: ['group', 'k'], list: ['sort', 'show'], scatter: ['x', 'y'], atlas: [] }
+
+// Only the layout goes to the server. Keep search text and shared cameras local
+// to the browser, e.g. /atlas#search/jazz/at/12,76,96.
+export function viewPath(state, camera, home = false) {
+  const path = home && state.mode === 'galaxy' ? '/' : paths[state.mode]
+  const parts = [], base = defaults()
+  for (const key of options[state.mode]) {
+    if (state[key] !== base[key]) parts.push(key, state[key])
+  }
+  if (state.query) parts.push('search', encodeURIComponent(state.query))
+  if (camera) {
+    if (camera.position) parts.push('at', camera.position)
+    if (camera.video) parts.push('video', camera.video)
+  }
+  return parts.length ? path + '#' + parts.join('/') : path
+}
+
+export function viewParams({ pathname, hash }) {
+  const path = pathname.replace(/\/$/, '')
+  const mode = Object.keys(paths).find(key => paths[key] === path)
+  // Older bookmarks used #mode=atlas&group=meaning&... on the root page.
+  if (hash.includes('=')) {
+    const old = new URLSearchParams(hash.slice(1))
+    if (mode) old.set('mode', mode)
+    return old
+  }
+  const params = new URLSearchParams({ mode: mode || 'galaxy' })
+  const parts = hash.slice(1).split('/')
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const key = parts[i], value = parts[i + 1]
+    if (key === 'search') {
+      try { params.set('q', decodeURIComponent(value)) } catch { /* malformed pasted link */ }
+    } else if (key === 'video') params.set('v', value)
+    else if (key === 'at') {
+      const coords = value.split(',')
+      if (coords.length === 3) ['cx', 'cy', 'px'].forEach((name, j) => params.set(name, coords[j]))
+    } else if (options[mode || 'galaxy'].includes(key)) params.set(key, value)
+  }
+  if (params.has('v') && !params.has('px')) params.set('whole', '1')
+  return params
+}
 const DAY = 86_400_000
 
 const STOP = new Set(('will more still every down into another want just like over after before about than then there here some any very much also only even back way make made don’t it’s i’m de ve ll re to in is of on at it an be by or as so do up we us no if me my am are amp vs ft feat ep ft. the and for you your with this that from are was were what how why who when where not but all can '

@@ -2,7 +2,7 @@
   "http": {
     "routers": {
       "yt0-site": {
-        "rule": "Host(`v0.cnrd.computer`) && (Path(`/`) || Path(`/v2`) || Path(`/app.js`) || Path(`/core.js`) || Path(`/style.css`) || Path(`/sharp.woff`) || Path(`/script.ttf`) || Path(`/garamond.woff2`) || Path(`/api/videos`) || Path(`/api/map`) || Path(`/api/snapshot`))",
+        "rule": "Host(`v0.cnrd.computer`) && (Path(`/`) || Path(`/lists`) || Path(`/axes`) || Path(`/clusters`) || Path(`/atlas`) || Path(`/atlas.js`) || Path(`/atlas-tiles.js`) || Path(`/api/atlas`) || Path(`/v2`) || Path(`/app.js`) || Path(`/core.js`) || Path(`/style.css`) || Path(`/favicon.svg`) || Path(`/sharp.woff`) || Path(`/script.ttf`) || Path(`/garamond.woff2`) || Path(`/api/videos`) || Path(`/api/map`) || Path(`/api/snapshot`))",
         "priority": 200,
         "entryPoints": [
           "websecure"
@@ -15,6 +15,14 @@
         "tls": {
           "certResolver": "letsencrypt"
         }
+      },
+      "yt0-tiles": {
+        "rule": "Host(`v0.cnrd.computer`) && PathRegexp(`^/atlas/(1|2|4|8|16|32|64|128)/[0-9]{1,5}_[0-9]{1,5}[.]jpg$`)",
+        "priority": 200,
+        "entryPoints": ["websecure"],
+        "service": "yt0",
+        "middlewares": ["yt0-tile-limit", "yt0-headers"],
+        "tls": { "certResolver": "letsencrypt" }
       },
       "yt0-private-deny": {
         "rule": "Host(`v0.cnrd.computer`)",
@@ -53,6 +61,9 @@
         "replacePath": {
           "path": "/__not_public__"
         }
+      },
+      "yt0-tile-limit": {
+        "rateLimit": { "average": 60, "burst": 120 }
       },
       "yt0-limit": {
         "rateLimit": {
