@@ -68,9 +68,9 @@ async function fetchPage(cursor) {
   }
 }
 // User request 2026-11-22: a loading pill, hidden until the archive size is known.
-// User request 2026-12-05: real progress, megabytes and "206k videos". While downloading: "Loading 42% · 17.1 of 40.5 MB ·
+// User request 2026-12-05: real progress, megabytes and "206k videos". While downloading: "Loading 42% | 17.1 of 40.5 MB |
 // 206k videos", the share of both files received; the MB are what crosses the network (gzip, from the server's x-gz-length).
-// Then, if videos arrived after the hourly snapshot, "Loading newer videos", and "Preparing 206k videos · 64%", where each
+// Then, if videos arrived after the hourly snapshot, "Loading newer videos", and "Preparing 206k videos | 64%", where each
 // preparation step counts for about the share of time it takes (building the video list is most of it, in slices).
 const progress = { count: 0, files: {}, stage: 'download', prep: 0, pages: 0 }
 const kCount = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
@@ -79,14 +79,14 @@ function showProgress() {
   if (!progress.count) return
   const videos = `${kCount(progress.count)} videos`
   let text
-  if (progress.stage === 'prep') text = `Preparing ${videos} · ${Math.min(99, Math.floor(100 * progress.prep))}%`
-  else if (progress.stage === 'newer') text = `Loading newer videos · ${videos}`
+  if (progress.stage === 'prep') text = `Preparing ${videos} | ${Math.min(99, Math.floor(100 * progress.prep))}%`
+  else if (progress.stage === 'newer') text = `Loading newer videos | ${videos}`
   else if (progress.stage === 'pages') text = `Loading ${kCount(progress.pages)} of ${videos}`
   else {
     // Percent only once both files have answered, so it never jumps back when the second size becomes known.
     const files = Object.values(progress.files)
     const total = files.reduce((s, f) => s + f.wire, 0), got = files.reduce((s, f) => s + f.wire * Math.min(1, f.loaded / f.total), 0)
-    text = files.length >= 2 && total ? `Loading ${Math.min(99, Math.floor(100 * got / total))}% · ${megabytes(got)} of ${megabytes(total)} MB · ${videos}` : `Loading · ${videos}`
+    text = files.length >= 2 && total ? `Loading ${Math.min(99, Math.floor(100 * got / total))}% | ${megabytes(got)} of ${megabytes(total)} MB | ${videos}` : `Loading | ${videos}`
   }
   $('loading').textContent = text
   $('loading').hidden = false
