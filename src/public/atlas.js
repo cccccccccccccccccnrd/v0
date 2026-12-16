@@ -20,6 +20,8 @@ export function atlasIndex({ ids, width, height, count, tile, max }, docs) {
   return { cells, videos, total }
 }
 
+// Camera magnification is independent of the highest baked tile level.
+const MAX_ZOOM = 2048
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 // The packed grid isn't quite square. Show the complete grid in a square
 // overview, easing back to native square thumbnails by 2× overview scale.
@@ -85,7 +87,7 @@ export function createAtlas(canvas, index, docs, events) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const atHome = ({ x, y, p }) => p <= minZoom + .0001 && x === width / 2 && y === height / 2
   function move(x, y, p, motion = 'direct') {
-    p = clamp(p, minZoom, 256)
+    p = clamp(p, minZoom, MAX_ZOOM)
     // Leave just a 32 CSS-pixel grip on the map, independent of zoom.
     const dx = Math.max(0, view.w / 2 - 32) / p
     const dy = Math.max(0, view.h / 2 - 32) / rowScale(p)
@@ -131,7 +133,7 @@ export function createAtlas(canvas, index, docs, events) {
   function zoom(factor, x = view.w / 2, y = view.h / 2) {
     clearHover()
     const base = target?.last !== undefined ? target.dest : view
-    const p = clamp(base.p * factor, minZoom, 256)
+    const p = clamp(base.p * factor, minZoom, MAX_ZOOM)
     if (base.p === p) return
     const diff = 1 / base.p - 1 / p
     const diffY = 1 / rowScale(base.p) - 1 / rowScale(p)
@@ -175,7 +177,7 @@ export function createAtlas(canvas, index, docs, events) {
       fitButton.textContent = whole ? 'Fill' : 'Fit'
       fitButton.title = whole ? 'Fill the screen (F)' : 'Fit the whole Atlas (F)'
     }
-    if (plus.disabled !== (view.p >= 256)) plus.disabled = view.p >= 256
+    if (plus.disabled !== (view.p >= MAX_ZOOM)) plus.disabled = view.p >= MAX_ZOOM
     if (box) {
       const [x, y, w, h] = box.map(v => v * view.dpr)
       ctx.fillStyle = 'rgba(80,90,255,.2)'; ctx.fillRect(x, y, w, h)
@@ -221,7 +223,7 @@ export function createAtlas(canvas, index, docs, events) {
     if (box) { box = [...down, dx, dy]; redraw(); return }
     const [x, y, d] = gesture(), [a, b] = world(x, y)
     pointers.set(e.pointerId, pos)
-    const [u, v, s] = gesture(), p = clamp(view.p * s / d, minZoom, 256)
+    const [u, v, s] = gesture(), p = clamp(view.p * s / d, minZoom, MAX_ZOOM)
     move(a - (u - view.w / 2) / p, b - (v - view.h / 2) / rowScale(p), p)
   }
   canvas.onpointerup = e => {
