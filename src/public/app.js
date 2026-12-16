@@ -1368,7 +1368,6 @@ async function main() {
             toggleAtlasControls(false)
             showAtlasPanel(true)
             select(i)
-            mosaic.focus(i, { keepZoom: true })
           },
           area(mask) {
             if (!mask.some((v, i) => v && (!state.match || state.match(docs[i])))) return

@@ -141,11 +141,11 @@ export function createAtlas(canvas, index, docs, events) {
     clearHover()
     move(width / 2, height / 2, atHome(view) ? fillZoom : minZoom, 'fly')
   }
-  function focus(i, { keepZoom = false } = {}) {
+  function focus(i) {
     const c = cells[i]
     if (!(c >= 0)) return
     clearHover()
-    move(c % width + .5, Math.floor(c / width) + .5, keepZoom ? view.p : Math.max(72, view.p), 'fly')
+    move(c % width + .5, Math.floor(c / width) + .5, Math.max(72, view.p), 'fly')
   }
   function draw(selected, hot) {
     if (canvas.hidden || !view.p) return
