@@ -166,17 +166,24 @@ export function createAtlas(canvas, index, docs, events) {
       view.x = from.x + k * (dest.x - from.x); view.y = from.y + k * (dest.y - from.y)
       if (t < 1) redraw(); else { Object.assign(view, dest); target = null }
     }
+    if (view.p <= minZoom) glide = null
     if (glide) {
       const now = performance.now()
       const dt = Math.min(40, now - glide.last) / 1000
       glide.last = now
-      const x = view.x + glide.vx * dt / view.p
-      const y = view.y + glide.vy * dt / rowScale(view.p)
+      const startX = view.x, startY = view.y
+      const x = startX + glide.vx * dt / view.p
+      const y = startY + glide.vy * dt / rowScale(view.p)
       // Stop at the last cells, without pulling a manually panned view back.
       view.x = clamp(x, Math.min(0, view.x), Math.max(width, view.x))
       view.y = clamp(y, Math.min(0, view.y), Math.max(height, view.y))
+      // Carry the zoom destination along instead of waiting for zoom to settle.
+      if (target) {
+        target.dest.x += view.x - startX
+        target.dest.y += view.y - startY
+      }
       updateHover(glide.pos)
-      if (x === view.x && glide.vx || y === view.y && glide.vy) redraw()
+      if (view.x !== startX || view.y !== startY || !dt) redraw()
       else glide = null
     }
     view.py = rowScale(view.p)
@@ -215,9 +222,9 @@ export function createAtlas(canvas, index, docs, events) {
     const right = panel.right && y >= panel.top && y <= panel.bottom && x < panel.left
       ? panel.left : view.w
     const speed = (at, span) => {
-      const band = Math.min(190, span * .22)
-      const depth = Math.max(0, 1 - Math.min(at, span - at) / band)
-      return Math.sign(at - span / 2) * depth ** 2 * 950
+      const band = span * .36
+      const depth = clamp(1 - Math.min(at, span - at) / band, 0, 1)
+      return Math.sign(at - span / 2) * depth * 2700
     }
     const vx = speed(x, right), vy = speed(y, view.h)
     glide = vx || vy ? { pos, vx, vy, last: glide?.last ?? performance.now() } : null
@@ -246,7 +253,7 @@ export function createAtlas(canvas, index, docs, events) {
   canvas.onpointermove = e => {
     const pos = point(e)
     if (!pointers.has(e.pointerId)) {
-      if (e.pointerType !== 'mouse' || target || pointers.size) return
+      if (e.pointerType !== 'mouse' || pointers.size || (target && target.last === undefined)) return
       if (view.p > minZoom && !e.buttons && !e.shiftKey && !events.boxing()) steer(pos)
       else glide = null
       updateHover(pos)
