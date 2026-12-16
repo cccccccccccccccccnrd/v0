@@ -100,7 +100,6 @@ select option { background: #000018; color: var(--ink); }
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
-.atlas-ring:not(.atlas-hover) { border-radius: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   .atlas-ring { animation: atlas-glint 4s linear infinite; }
 }
