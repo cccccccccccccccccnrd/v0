@@ -27,8 +27,11 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
 // overview, easing back to native square thumbnails by 2× overview scale.
 export function overviewScale(w, h, cols, rows) {
   const side = Math.max(1, Math.min(w, h) - 2 * 12)
-  const min = side / cols
-  return { min, rowScale: p => p + (side / rows - min) * Math.max(0, 2 - p / min) ** 2 }
+  const fit = side / cols
+  // Below Fit, scale both axes together so the overview stays square.
+  const rowScale = p => p <= fit ? p * cols / rows
+    : p + (side / rows - fit) * Math.max(0, 2 - p / fit) ** 2
+  return { fit, min: fit / 4, rowScale }
 }
 
 // Wheel deltas accumulate in log scale. Approach the latest destination once
@@ -81,11 +84,11 @@ export function createAtlas(canvas, index, docs, events) {
   }
   const pointers = new Map()
   const fitButton = document.getElementById('fit')
-  let minZoom, fillZoom, rowScale, target, down, moved, box, hover = -1
+  let minZoom, fitZoom, fillZoom, rowScale, target, down, moved, box, hover = -1
   const ctx = canvas.getContext('2d')
   const redraw = () => { if (!canvas.hidden) events.invalidate() }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const atHome = ({ x, y, p }) => p <= minZoom + .0001 && x === width / 2 && y === height / 2
+  const atHome = ({ x, y, p }) => Math.abs(p - fitZoom) < .0001 && x === width / 2 && y === height / 2
   function move(x, y, p, motion = 'direct') {
     p = clamp(p, minZoom, MAX_ZOOM)
     // Leave just a 32 CSS-pixel grip on the map, independent of zoom.
@@ -114,14 +117,14 @@ export function createAtlas(canvas, index, docs, events) {
     // the flight from a list selection to its cell or reset a shared camera.
     if (canvas.clientWidth === view.w && canvas.clientHeight === view.h && dpr === view.dpr) return
     const position = target?.dest ?? view
-    const fit = !position.p || Math.abs(position.p - minZoom) < .001
+    const fit = !position.p || Math.abs(position.p - fitZoom) < .001
     const fill = Math.abs(position.p - fillZoom) < .001
     view.w = canvas.clientWidth; view.h = canvas.clientHeight; view.dpr = dpr
     canvas.width = Math.round(view.w * view.dpr); canvas.height = Math.round(view.h * view.dpr)
     const overview = overviewScale(view.w, view.h, width, height)
-    minZoom = overview.min; rowScale = overview.rowScale
+    minZoom = overview.min; fitZoom = overview.fit; rowScale = overview.rowScale
     fillZoom = Math.max(view.w / width, view.h / height)
-    move(position.x, position.y, fit ? minZoom : fill ? fillZoom : position.p)
+    move(position.x, position.y, fit ? fitZoom : fill ? fillZoom : position.p)
   }
   new ResizeObserver(resize).observe(canvas)
   const world = (x, y) => [view.x + (x - view.w / 2) / view.p, view.y + (y - view.h / 2) / rowScale(view.p)]
@@ -141,7 +144,7 @@ export function createAtlas(canvas, index, docs, events) {
   }
   function fit() {
     clearHover()
-    move(width / 2, height / 2, atHome(view) ? fillZoom : minZoom, 'fly')
+    move(width / 2, height / 2, atHome(view) ? fillZoom : fitZoom, 'fly')
   }
   function focus(i) {
     const c = cells[i]
@@ -258,10 +261,10 @@ export function createAtlas(canvas, index, docs, events) {
   function open(selected, params) {
     resize()
     const coords = ['cx', 'cy', 'px'].map(key => params?.has(key) ? Number(params.get(key)) : NaN)
-    if (params?.get('whole') === '1') move(width / 2, height / 2, minZoom)
+    if (params?.get('whole') === '1') move(width / 2, height / 2, fitZoom)
     else if (coords.every(Number.isFinite) && coords[2] > 0) move(...coords)
     else if (selected >= 0) focus(selected)
-    else move(width / 2, height / 2, minZoom)
+    else move(width / 2, height / 2, fitZoom)
   }
   function position() {
     const camera = target?.dest ?? view

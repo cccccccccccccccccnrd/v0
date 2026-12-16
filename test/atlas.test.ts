@@ -24,11 +24,14 @@ test('Atlas joins by video ID even when archive order changes, grows or omits a 
 test('Atlas opens in a centered square with 12px clearance and returns to native crops on zoom', async () => {
   const { overviewScale } = await import(new URL('../src/public/atlas.js', import.meta.url).href)
   for (const [w, h] of [[1440, 900], [390, 844], [900, 900]]) {
-    const { min, rowScale } = overviewScale(w, h, 585, 525)
+    const { fit, min, rowScale } = overviewScale(w, h, 585, 525)
     const side = Math.min(w, h) - 24
-    assert.ok(Math.abs(min * 585 - side) < 1e-8)
-    assert.ok(Math.abs(rowScale(min) * 525 - side) < 1e-8)
-    assert.equal(rowScale(min * 2), min * 2)
+    assert.equal(min, fit / 4)
+    for (const p of [min, fit / 2, fit]) {
+      assert.ok(Math.abs(p * 585 - side * p / fit) < 1e-8)
+      assert.ok(Math.abs(rowScale(p) * 525 - p * 585) < 1e-8)
+    }
+    assert.equal(rowScale(fit * 2), fit * 2)
   }
 })
 
