@@ -1,5 +1,5 @@
 import {
-  buildDocsInSlices, decodeEntities, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
+  buildDocsInSlices, decodeEntities, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, parseQuery, visualPhrase, rankMatches, galaxy, scatter, countBy,
   uniqueLabels, topicCentroids, nearestTopic, lookCentroids, nearestLook, projectPca, nearestPlaced,
   DURATION_ORDER, formatDuration, formatDate, DAY, defaults, viewPath, viewParams
 } from './core.js'
@@ -914,19 +914,80 @@ function renderDetail() {
 }
 
 // ---------- search, results, facets ----------
+let visual = { phrase: '', hits: new Map() }
+function searchImages(phrase) {
+  if (phrase === visual.phrase) return
+  visual.controller?.abort()
+  const request = visual = { phrase, hits: new Map(), pending: !!phrase, controller: new AbortController() }
+  if (!phrase) return
+  fetch('/api/visual', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(phrase),
+    signal: AbortSignal.any([request.controller.signal, AbortSignal.timeout(8000)])
+  }).then(async response => {
+    if (!response.ok) throw Error('Visual search unavailable')
+    const { hits } = await response.json()
+    // Preserve score order. Even the weakest returned match should stand out
+    // against the rest of the map; scores are not percentages.
+    const best = hits[0]?.score, range = best - hits.at(-1)?.score
+    for (const { id, score } of hits) request.hits.set(id, range ? 1 - 0.65 * (best - score) / range : 1)
+  }).catch(() => { request.failed = true }).finally(() => {
+    request.pending = false
+    if (visual === request && visualPhrase($('q').value) === phrase) runQuery()
+  })
+}
+function visualStatus(count) {
+  const status = $('visual-status')
+  status.hidden = !visual.phrase
+  if (status.hidden) return
+  status.textContent = visual.failed ? 'Visual search unavailable · text only'
+    : visual.pending ? 'Searching thumbnails…'
+    : count === null ? 'Applying filters…'
+    : `${count} visual match${count === 1 ? '' : 'es'}${state.loaded ? '' : ' · loading text results…'}`
+}
+// Show image hits even before the archive arrives. Never show unfiltered
+// candidates for queries whose constraints require the document metadata.
+function previewImageSearch() {
+  const filtered = parseQuery(state.query).some(p => p.key || p.negate)
+  const strengths = new Map()
+  if (state.mode === 'atlas' && mapIds) {
+    if (!filtered && visual.hits.size) {
+      const mask = new Uint8Array(mapIds.length)
+      for (let i = 0; i < mapIds.length; i++) {
+        const strength = visual.hits.get(mapIds[i])
+        if (!strength || (state.area && !state.area[i])) continue
+        strengths.set(i, strength); mask[i] = 1
+      }
+      mosaic.filter(mask, strengths)
+    } else mosaic.filter(state.area)
+    requestDraw()
+  }
+  visualStatus(filtered ? null : strengths.size)
+}
 function runQuery() {
   state.query = $('q').value
+  if (state.visualEnabled) searchImages(visualPhrase(state.query))
   if (!state.loaded) {
+    previewImageSearch()
     saveView()
     if (state.query || state.area || state.mode !== 'atlas') ensureArchive()
     return
   }
   state.resultLimit = 80
-  state.match = matcher(state.query, { topic: CATS.topic.key, look: CATS.look.key, meaning: CATS.meaning.key, sub: CATS.meaningSub.key, visual: CATS.visual.key, kind: CATS.titleKind.key, repost: CATS.repost.key, gone: CATS.gone.key, reuse: CATS.reuse.key })
+  const groups = { topic: CATS.topic.key, look: CATS.look.key, meaning: CATS.meaning.key, sub: CATS.meaningSub.key, visual: CATS.visual.key, kind: CATS.titleKind.key, repost: CATS.repost.key, gone: CATS.gone.key, reuse: CATS.reuse.key }
+  state.textMatch = matcher(state.query, groups)
+  state.match = visual.hits.size ? matcher(state.query, groups, visual.hits) : state.textMatch
   const inAtlas = state.mode === 'atlas'
   state.matched = state.match || state.area || inAtlas ? Uint8Array.from(state.docs, d =>
     (!inAtlas || mosaic.has(d.i)) && (!state.match || state.match(d)) && (!state.area || state.area[d.i]) ? 1 : 0) : null
-  if (inAtlas) mosaic.filter(state.matched)
+  const strengths = new Map()
+  if (visual.hits.size) {
+    for (const d of state.docs) {
+      if (!state.matched[d.i] || !visual.hits.has(d.id)) continue
+      strengths.set(d.i, state.textMatch(d) ? 1 : visual.hits.get(d.id))
+    }
+  }
+  visualStatus(strengths.size)
+  if (inAtlas) mosaic.filter(state.matched, strengths)
   state.listDirty = true
   renderResults(); renderList(); renderFacets(); renderDetail(); saveView(); requestDraw()
 }
@@ -946,9 +1007,7 @@ function renderResults() {
     chip.replaceChildren(el('span', '', 'Area selection'), clear)
   }
   const ol = $('results')
-  const words = state.query.toLowerCase().split(/\s+/).filter((w) => w && !w.includes(':'))
-  const score = (d) => words.reduce((s, w) => s + (d.title.toLowerCase().includes(w) ? 2 : 0) + (d.channel.toLowerCase().includes(w) ? 1 : 0), 0)
-  const all = [...list].sort((a, b) => score(b) - score(a) || b.found - a.found)
+  const all = rankMatches(list, state.query, visual.hits, state.textMatch)
   if (state.mode !== 'list') state.order = all.map((d) => d.i)
   const sorted = all.slice(0, state.resultLimit)
   const frag = document.createDocumentFragment()
@@ -956,6 +1015,7 @@ function renderResults() {
     const li = el('li', d.i === state.selected ? 'current' : ''); li.tabIndex = 0; li.dataset.i = d.i
     const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = `https://i.ytimg.com/vi/${d.id}/mqdefault.jpg`
     const text = el('div'); text.append(el('div', 't', d.title || 'Untitled'), el('div', 'meta', describe(d)))
+    if (visual.hits.has(d.id)) text.append(el('div', 'visual-hit', state.textMatch(d) ? 'Text + visual' : 'Visual match'))
     li.append(img, text)
     li.addEventListener('mouseenter', () => { state.hot = d.i; requestDraw() })
     li.addEventListener('mouseleave', () => { state.hot = -1; requestDraw() })
@@ -1055,6 +1115,7 @@ function listRow(d) {
   const t = el('div', 't'); t.title = d.title
   // The title shortens with "…" on its own, so the hint tag after it (user request 2026-12-08) always stays in view.
   t.append(el('span', 'tt', d.title || 'Untitled'))
+  if (visual.hits.has(d.id)) t.append(el('span', 'tag', 'visual'))
   // Hints are only "looked like zero once": always marked, never shown as verified.
   if (!d.verified) { const tag = el('span', 'tag', 'hint'); tag.title = 'Unverified: looked like zero views once'; t.append(tag) }
   const u = el('div', 'u', listDate(d)); u.title = 'Uploaded ' + uploadedText(d)
@@ -1392,7 +1453,11 @@ function wire() {
     runQuery(); renderDetail(); layout(); saveView()
   })
   let timer
-  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runQuery, 120) })
+  $('q').addEventListener('input', () => {
+    clearTimeout(timer)
+    if (!$('q').value) runQuery()
+    else timer = setTimeout(runQuery, state.visualEnabled ? 280 : 120)
+  })
   // Clear button, shown whenever there is text (user request 2026-12-12; the browser's own only appeared on hover).
   $('q-clear').addEventListener('click', (e) => { e.preventDefault(); const q = $('q'); q.value = ''; q.dispatchEvent(new Event('input')); q.focus() })
 }
@@ -1423,6 +1488,11 @@ async function startMap() {
     }
   })
   mapIds = index.ids
+  state.visualEnabled = response.headers.get('x-visual-search') === '1'
+  if (state.visualEnabled) {
+    $('q').placeholder = 'Search text or thumbnails'
+    $('q').title = 'Words also search thumbnail images on this server. Use title: for titles only.'
+  }
 }
 
 function showRetry(message, retry) {

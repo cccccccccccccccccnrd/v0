@@ -5,6 +5,7 @@ import { gunzipSync, gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { VIDEO_ID } from './config.ts'
 import type { Store } from './store.ts'
+import { readPhrase } from './visual-query.ts'
 
 export function decodeCursor(value: string | null) {
   if (!value) return undefined
@@ -15,7 +16,8 @@ export function decodeCursor(value: string | null) {
 }
 // User decision 2026-11-20: the analysis map (positions, clusters, names, similar videos) is computed offline on the user's Mac
 // and copied to DATA_DIR/analysis/map.json.gz; this server only serves the file.
-export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDir = '') {
+export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDir = '', visualPort = Number(process.env.VISUAL_SEARCH_PORT || 0)) {
+  const visual = !!atlasDir && Number.isInteger(visualPort) && visualPort > 0 && visualPort <= 65535
   let stopping = false
   // Pre-gzipped files written by other jobs: the offline map and, since 2026-11-21, the hourly dashboard snapshot (bake.ts).
   const gzFiles = new Map([['/api/map', { file: mapFile, missing: 'No analysis map yet' }], ['/api/snapshot', { file: snapshotFile, missing: 'No snapshot yet' }]])
@@ -57,6 +59,21 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('referrer-policy', 'no-referrer')
     res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' https://i.ytimg.com; style-src 'self'; script-src 'self'; frame-ancestors https://cnrd.computer https://www.cnrd.computer; base-uri 'none'; form-action 'self'")
+    if (visual && req.url === '/api/visual' && req.method === 'POST') {
+      try {
+        const phrase = await readPhrase(req)
+        if (!phrase) { await send(400, { error: 'Invalid search phrase' }); return }
+        const result = await fetch(`http://127.0.0.1:${visualPort}/search`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(phrase),
+          signal: AbortSignal.timeout(6000), redirect: 'error'
+        })
+        if (!result.ok) {
+          await result.body?.cancel()
+          await send(result.status === 429 ? 429 : 503, { error: 'Visual search unavailable' })
+        } else await send(200, { hits: await result.json() }, true)
+      } catch { if (!res.headersSent) await send(503, { error: 'Visual search unavailable' }) }
+      return
+    }
     if (!['GET','HEAD'].includes(req.method || '')) { res.setHeader('allow','GET, HEAD'); send(405, { error: 'Read-only API' }); return }
     if ((req.url?.length || 0) > 4096) { send(414, { error: 'URL too long' }); return }
     try {
@@ -128,6 +145,7 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
         if (cached.gz.length >= 4) headers['x-json-length'] = String(cached.gz.readUInt32LE(cached.gz.length - 4))
         // User request 2026-12-05: the pill shows megabytes over the network, so it also needs the gzip size.
         if (acceptsGzip) headers['x-gz-length'] = String(cached.gz.length)
+        if (url.pathname === '/api/atlas' && visual) headers['x-visual-search'] = '1'
         if (url.pathname === '/api/snapshot') {
           headers['x-archive-videos'] = String(store.videoTotal())
           if (atlasDir) headers['x-atlas'] = '1'

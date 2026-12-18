@@ -454,10 +454,44 @@ function compare(op, actual, expected) {
   return op === '<' ? actual < expected : op === '>' ? actual > expected : actual === expected
 }
 
-export function matcher(text, groupsOf) {
+// Only positive free text goes to the image encoder. Keep structured filters
+// (including the existing visual: cluster filter) and exclusions local.
+export function visualPhrase(text) {
+  const phrase = parseQuery(text).filter(p => !p.key && !p.negate).map(p => p.value).join(' ').trim()
+  if (phrase.length > 160 || !/\p{L}/u.test(phrase) || /^[a-z]$/.test(phrase)) return ''
+  return phrase
+}
+
+// Alternate the two ranked streams so popular title words don't bury images.
+// A document in both appears once, at its stronger rank.
+export function rankMatches(list, query, images, textMatch) {
+  const words = parseQuery(query).filter(p => !p.key && !p.negate).map(p => p.value)
+  const score = d => words.reduce((s, w) => s + (d.title.toLowerCase().includes(w) ? 2 : 0) + (d.channel.toLowerCase().includes(w) ? 1 : 0), 0)
+  const byText = (a, b) => score(b) - score(a) || b.found - a.found
+  if (!images.size) return [...list].sort(byText)
+  const visual = [], literal = []
+  for (const d of list) {
+    if (images.has(d.id)) {
+      visual.push(d)
+      if (!textMatch(d)) continue
+    }
+    literal.push(d)
+  }
+  literal.sort(byText)
+  visual.sort((a, b) => images.get(b.id) - images.get(a.id))
+  const merged = new Set()
+  for (let i = 0; i < Math.max(literal.length, visual.length); i++) {
+    if (literal[i]) merged.add(literal[i])
+    if (visual[i]) merged.add(visual[i])
+  }
+  return [...merged]
+}
+
+export function matcher(text, groupsOf, images) {
   const parts = parseQuery(text)
   if (!parts.length) return null
   return (d) => parts.every((p) => {
+    if (!p.key && !p.negate && images?.has(d.id)) return true
     let hit
     const v = p.value
     const num = /^([<>]?)(\d+(?:\.\d+)?)(s|m|h)?$/.exec(v)

@@ -8,8 +8,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const js = read('../src/public/app.js'), css = read('../src/public/style.css'), html = read('../src/public/index.html')
 
 test('the right panel has a grip and a scrolling body; its width is a variable with a 460 px default', () => {
-  // The clear button belongs to the fixed search row, outside the body scrollbar.
-  assert.match(html, /<aside id="panel">\s*<div id="panel-grip"[^>]*><\/div>\s*<label class="search">[^]*?id="q-clear"[^]*?<\/label>\s*<div id="panel-body">/)
+  // Both the clear button and visual match status stay outside the body scrollbar.
+  assert.match(html, /<aside id="panel">\s*<div id="panel-grip"[^>]*><\/div>\s*<label class="search">[^]*?id="q-clear"[^]*?<\/label>\s*<p id="visual-status" role="status" hidden><\/p>\s*<div id="panel-body">/)
   assert.match(css, /grid-template-columns: 1fr var\(--panel-w, 460px\)/)
   assert.match(css, /#panel\.floating \{[^}]*position: fixed;[^}]*left: var\(--px\); top: var\(--py\); width: var\(--pw\); height: var\(--ph\)/)
   for (const side of ['w', 'e', 's', 'se']) assert.ok(js.includes(`['w', 'e', 's', 'se']`) && css.includes(`.ph-${side} {`), side)

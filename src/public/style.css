@@ -335,6 +335,8 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 }
 #q-clear:active { background-color: var(--glass); }
 .search:has(input:placeholder-shown) #q-clear { display: none; }
+#visual-status { margin: 0; padding: 7px 14px; color: var(--ink-2); font-size: 12px; border-bottom: 1px solid var(--line); }
+#results .visual-hit { color: #c5cbff; font-size: 11px; }
 #summary { margin: 0; color: var(--ink-2); }
 #area { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); }
 #area[hidden] { display: none; }

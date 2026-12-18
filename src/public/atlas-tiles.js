@@ -11,13 +11,15 @@ export function renderer(canvas, manifest, invalidate, warn) {
   lights.width = width * 3; lights.height = height * 3
   let filtered = false, sparse = false
 
-  function filter(hits) {
+  function filter(hits, strengths = new Map()) {
     filtered = hits !== null
     if (!filtered) return
     const m = shade.getContext('2d')
     const data = m.createImageData(width, height)
     for (let i = 3; i < data.data.length; i += 4) data.data[i] = 209
-    for (const i of hits) data.data[4 * i + 3] = 0
+    // Exact text hits stay fully lit. Visual brightness is relative to this
+    // query's best thumbnails, not a probability.
+    for (const i of hits) data.data[4 * i + 3] = Math.round(160 * (1 - (strengths.get(i) ?? 1)))
     m.putImageData(data, 0, 0)
     // Keep sparse matches visible below one screen pixel per cell.
     sparse = hits.length > 0 && hits.length < 5000
@@ -25,7 +27,11 @@ export function renderer(canvas, manifest, invalidate, warn) {
       const c = lights.getContext('2d')
       c.clearRect(0, 0, lights.width, lights.height)
       c.fillStyle = '#cad6ff'; c.shadowColor = '#576aff'; c.shadowBlur = 6
-      for (const i of hits) c.fillRect(i % width * 3 - 1, Math.floor(i / width) * 3 - 1, 5, 5)
+      for (const i of hits) {
+        c.globalAlpha = strengths.get(i) ?? 1
+        c.fillRect(i % width * 3 - 1, Math.floor(i / width) * 3 - 1, 5, 5)
+      }
+      c.globalAlpha = 1
     }
   }
 

@@ -192,10 +192,16 @@ export function createAtlas(canvas, index, docs, events) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = view.dpr; ctx.strokeRect(x, y, w, h)
     }
   }
-  function filter(matched) {
-    const hits = []
-    for (let c = 0; c < count; c++) if (matched[videos[c]]) hits.push(c)
-    tiles.filter(hits.length === count ? null : hits)
+  function filter(matched, strengths) {
+    if (!matched) { tiles.filter(null); return }
+    const hits = [], weights = new Map()
+    for (let c = 0; c < count; c++) {
+      const i = videos[c]
+      if (!matched[i]) continue
+      hits.push(c)
+      if (strengths?.has(i)) weights.set(c, strengths.get(i))
+    }
+    tiles.filter(hits.length === count && !weights.size ? null : hits, weights)
   }
   function clearHover() {
     if (hover >= 0) { hover = -1; events.preview(-1); redraw() }
