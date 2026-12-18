@@ -285,15 +285,17 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 }
 #tooltip img { display: block; margin-bottom: 5px; }
 #tooltip .meta, .meta { color: var(--ink-3); }
-#loading { display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px); }
-body.atlasmode #loading { top: auto; bottom: 12px; transform: translateX(-50%); pointer-events: none; }
+#loading {
+  position: fixed; z-index: 25; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px);
+  color: var(--ink-2); margin: 0; padding: 8px 16px; border-radius: 999px;
+  background: rgb(2 2 8 / 0.96); border: 1px solid var(--glass-edge); box-shadow: 0 4px 20px rgb(0 0 0 / 0.5);
+}
 #loading button { pointer-events: auto; margin-left: 8px; }
 #loading span + span { display: flex; align-items: center; }
 #loading span + span::before {
   content: ''; width: 1px; align-self: stretch; margin: 1px 9px; background: var(--line); flex: none;
 }
-#loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--ink-2); margin: 0; padding: 8px 16px; border-radius: 999px;
-  background: var(--gloss), rgb(0 0 20 / 0.7); border: 1px solid var(--glass-edge); box-shadow: 0 0 2em rgb(0 0 255 / 0.2); }
 
 /* The panel is a frame (grip on top, resize handles on its edges) around #panel-body, which scrolls (user request 2026-12-11:
    the right panel draggable, movable and resizable). Docked it fills the grid's right column; .floating takes it out of the grid,
