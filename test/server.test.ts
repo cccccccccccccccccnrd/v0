@@ -25,6 +25,12 @@ test('HTTP uses bounded keyset pagination and exposes health, status, and CSP-pr
   const base='http://127.0.0.1:'+address.port
   const first=await (await fetch(base+'/api/videos?limit=2')).json()
   assert.deepEqual(first.videos.map((v:{videoId:string})=>v.videoId),[id(3),id(2)])
+  const single = await (await fetch(base + '/api/videos?id=' + id(2))).json()
+  assert.deepEqual(single, { videos: [first.videos[1]], cursor: null })
+  assert.deepEqual(await (await fetch(base + '/api/videos?id=' + id(4))).json(), { videos: [], cursor: null })
+  for (const q of ['id=invalid', 'id=' + id(2) + '&limit=1', 'id=' + id(2) + '&id=' + id(3)]) {
+    assert.equal((await fetch(base + '/api/videos?' + q)).status, 400)
+  }
   store.save(video(4),'',NOW+1)
   const second=await(await fetch(base+'/api/videos?limit=2&cursor='+first.cursor)).json()
   assert.deepEqual(second.videos.map((v:{videoId:string})=>v.videoId),[id(1)])

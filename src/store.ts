@@ -442,6 +442,9 @@ export function openStore(filename: string, limits: Pick<Config, 'maxPending' | 
       db.prepare(`UPDATE tasks SET due_at=?,locked_until=0,token='',failures=failures+1,last_error=?
         WHERE id=? AND token=?`).run(due, error.slice(0, 500), task.id, task.token)
     },
+    byVideoId(id: string) {
+      return decode(db.prepare('SELECT videos.*,thumbs.look FROM videos LEFT JOIN thumbs USING(video_id) WHERE video_id=?').all(id))
+    },
     page(limit: number, after?: { time: number; id: string }) {
       const rows = after
         ? db.prepare(`SELECT videos.*,thumbs.look FROM videos LEFT JOIN thumbs USING(video_id) WHERE (found_at,video_id)<(?,?)

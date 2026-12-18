@@ -63,6 +63,9 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
       const url = new URL(req.url || '/', 'http://localhost')
       const asset = assets.get(url.pathname)
       // Browsers retain the original search and camera fragment on redirect.
+      if (atlasDir && url.pathname === '/') {
+        res.writeHead(302, { location: '/map' + url.search }); res.end(); return
+      }
       if (atlasDir && (url.pathname === '/atlas' || url.pathname === '/atlas/')) {
         res.writeHead(308, { location: '/map' + url.search }); res.end(); return
       }
@@ -86,6 +89,15 @@ export function createApp(store: Store, mapFile = '', snapshotFile = '', atlasDi
         res.writeHead(200, { 'content-type': asset[1] })
         res.end(req.method === 'HEAD' ? undefined : contents)
       } else if (url.pathname === '/api/videos') {
+        // A map hover needs one public row, not the entire snapshot.
+        const id = url.searchParams.get('id')
+        if (id !== null) {
+          if (!VIDEO_ID.test(id) || url.searchParams.size !== 1) {
+            await send(400, { error: 'Expected one video ID' }); return
+          }
+          await send(200, { videos: store.byVideoId(id), cursor: null })
+          return
+        }
         let after: ReturnType<typeof decodeCursor>
         let limit: number
         try {

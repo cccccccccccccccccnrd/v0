@@ -32,10 +32,12 @@ export function viewParams({ pathname, hash }) {
   // Older bookmarks used #mode=atlas&group=meaning&... on the root page.
   if (hash.includes('=')) {
     const old = new URLSearchParams(hash.slice(1))
-    if (mode) old.set('mode', mode)
+    // Root bookmarks retain their fragment through the redirect to /map.
+    if (mode && (mode !== 'atlas' || !old.has('mode'))) old.set('mode', mode)
     return old
   }
-  const layout = mode || (/^#(group|k)\//.test(hash) ? 'galaxy' : defaults().mode)
+  const oldCluster = (!mode || mode === 'atlas') && /^#(group|k)\//.test(hash)
+  const layout = oldCluster ? 'galaxy' : mode || defaults().mode
   const params = new URLSearchParams({ mode: layout })
   const parts = hash.slice(1).split('/')
   for (let i = 0; i + 1 < parts.length; i += 2) {

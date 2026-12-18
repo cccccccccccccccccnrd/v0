@@ -6,6 +6,11 @@ export function atlasIndex({ ids, width, height, count, tile, max }, docs) {
   if (!Array.isArray(ids) || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
       width < 1 || height < 1 || count !== ids.length || Math.ceil(count / width) !== height ||
       tile !== 1024 || max !== 128) throw Error('Invalid Atlas dimensions')
+  // Before search is requested, a cell is its own document index.
+  if (!docs) {
+    const cells = Int32Array.from({ length: count }, (_, i) => i)
+    return { cells, videos: cells, total: count }
+  }
   const cells = new Int32Array(docs.length).fill(-1)
   const videos = new Int32Array(count).fill(-1)
   const byId = new Map(docs.map(d => [d.id, d.i]))
@@ -54,7 +59,7 @@ export function zoomFrame(view, dest, elapsed, rowScale) {
 }
 
 export function createAtlas(canvas, index, docs, events) {
-  const { cells, videos, total } = atlasIndex(index, docs)
+  let { cells, videos, total } = atlasIndex(index, docs)
   const { width, height, count, createdAt, tile, max } = index
   const info = document.getElementById('atlas-info')
   const minus = document.getElementById('atlas-minus'), plus = document.getElementById('atlas-plus')
@@ -235,7 +240,7 @@ export function createAtlas(canvas, index, docs, events) {
       events.select(hit(...point(e)))
     } else if (box) {
       const [a, b] = world(...down), [u, v] = world(...point(e))
-      const area = new Uint8Array(docs.length)
+      const area = new Uint8Array(cells.length)
       for (let y = Math.max(0, Math.floor(Math.min(b, v))); y < Math.min(height, Math.max(b, v)); y++) {
         for (let x = Math.max(0, Math.floor(Math.min(a, u))); x < Math.min(width, Math.max(a, u)); x++) {
           const i = videos[y * width + x]
@@ -297,5 +302,17 @@ export function createAtlas(canvas, index, docs, events) {
     clearHover(); pointers.clear(); box = target = pinchScale = null
     selection.hidden = preview.hidden = true
   }
-  return { has: i => cells[i] >= 0, total, open, leave, draw, filter, focus, zoom, fit, position }
+  // Join in place: the renderer, tile cache, camera and gestures stay alive.
+  function attach(archive, selected, area) {
+    const joined = atlasIndex(index, archive)
+    index = null // the joined integer arrays replace the startup ID list
+    clearHover()
+    cells = joined.cells; videos = joined.videos; total = joined.total
+    info.textContent = `${total.toLocaleString('en-US')} thumbnails`
+    return {
+      selected: videos[selected] ?? -1,
+      area: area && Uint8Array.from(cells, cell => area[cell] || 0)
+    }
+  }
+  return { has: i => cells[i] >= 0, get total() { return total }, attach, open, leave, draw, filter, focus, zoom, fit, position }
 }

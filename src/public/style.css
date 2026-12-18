@@ -286,6 +286,8 @@ body.dock-hint::after { content: ""; position: fixed; top: 0; bottom: 0; right: 
 #tooltip img { display: block; margin-bottom: 5px; }
 #tooltip .meta, .meta { color: var(--ink-3); }
 #loading { display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px); }
+body.atlasmode #loading { top: auto; bottom: 12px; transform: translateX(-50%); pointer-events: none; }
+#loading button { pointer-events: auto; margin-left: 8px; }
 #loading span + span { display: flex; align-items: center; }
 #loading span + span::before {
   content: ''; width: 1px; align-self: stretch; margin: 1px 9px; background: var(--line); flex: none;

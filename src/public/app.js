@@ -1,5 +1,5 @@
 import {
-  buildDocsInSlices, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
+  buildDocsInSlices, decodeEntities, kmeans, clusterLabels, lookKmeans, lookLabel, pca2, neighbours, matcher, galaxy, scatter, countBy,
   uniqueLabels, topicCentroids, nearestTopic, lookCentroids, nearestLook, projectPca, nearestPlaced,
   DURATION_ORDER, formatDuration, formatDate, DAY, defaults, viewPath, viewParams
 } from './core.js'
@@ -7,8 +7,9 @@ import {
 const $ = (id) => document.getElementById(id)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e }
 
-let mosaic = null, atlasSource = null
+let mosaic = null, mapIds = null, archiveLoad = null, requestedMode = null
 const state = {
+  started: false, loaded: false, mapFailed: false,
   docs: [], idf: null, topics: null, labels: [], pcs: [],
   ...defaults(), resultLimit: 80, expanded: new Set(),
   query: '', match: null, matched: null, area: null, box: null, boxMode: false, spaceHeld: false,
@@ -77,7 +78,8 @@ function showProgress() {
   if (!progress.count) return
   const videos = `${kCount(progress.count)} videos`
   let parts
-  if (progress.stage === 'prep') parts = [`Preparing ${videos}`, `${Math.min(99, Math.floor(100 * progress.prep))}%`]
+  // Use one progress range across download and preparation, not two trips from 0 to 99%.
+  if (progress.stage === 'prep') parts = [`Preparing ${videos}`, `${Math.min(99, 60 + Math.floor(40 * progress.prep))}%`]
   else if (progress.stage === 'newer') parts = ['Loading newer videos', videos]
   else if (progress.stage === 'pages') parts = [`Loading ${kCount(progress.pages)} of ${videos}`]
   else {
@@ -85,7 +87,7 @@ function showProgress() {
     const files = Object.values(progress.files)
     const total = files.reduce((s, f) => s + f.wire, 0), got = files.reduce((s, f) => s + f.wire * Math.min(1, f.loaded / f.total), 0)
     parts = files.length >= 2 && total
-      ? [`Loading ${Math.min(99, Math.floor(100 * got / total))}%`, `${megabytes(got)} of ${megabytes(total)} MB`, videos]
+      ? [`Loading ${Math.min(99, Math.floor(60 * got / total))}%`, `${megabytes(got)} of ${megabytes(total)} MB`, videos]
       : ['Loading', videos]
   }
   const pill = $('loading')
@@ -101,14 +103,15 @@ async function readJson(response, key) {
   if (!total || !response.body) return response.json()
   // The body arrives unzipped, so the received share is counted in unzipped bytes and shown as the same share of the gzip size.
   const file = progress.files[key] = { loaded: 0, total, wire: Number(response.headers.get('x-gz-length')) || total }
-  const reader = response.body.getReader(), chunks = []
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value); file.loaded += value.length; showProgress()
-  }
-  file.loaded = total; showProgress()
-  return JSON.parse(await new Blob(chunks).text())
+  // Don't retain the chunks, a Blob and a second copy as text at the same time.
+  const counted = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      file.loaded += chunk.length
+      showProgress()
+      controller.enqueue(chunk)
+    }
+  }))
+  return new Response(counted).json()
 }
 // Lets the pill repaint between the synchronous preparation steps.
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
@@ -128,20 +131,16 @@ async function loadAll(first) {
   return rows
 }
 // User request 2026-11-21: the server bakes rows plus clusters once an hour (bake.ts); one gzip download instead of 60+ pages.
-async function loadSnapshot() {
-  try {
-    const response = await fetch('/api/snapshot', { signal: AbortSignal.timeout(60_000) })
-    if (!response.ok) return null
-    progress.count = Number(response.headers.get('x-archive-videos')) || progress.count
-    // A site without a tile build keeps the original three layouts. The index
-    // is only IDs in grid order; the normal archive owns all metadata and search.
-    if (response.headers.get('x-atlas') === '1') {
-      atlasSource = Promise.all([import('./atlas.js'), fetch('/api/atlas', { signal: AbortSignal.timeout(30_000) })
-        .then(r => { if (!r.ok) throw Error('No thumbnail map index'); return r.json() })]).catch(() => null)
-    }
-    const snap = await readJson(response, 'snapshot')
-    return snap?.version === 1 && Array.isArray(snap.videos) ? snap : null
-  } catch { return null }
+async function loadSnapshot(signal) {
+  const response = await fetch('/api/snapshot', { signal: AbortSignal.any([signal, AbortSignal.timeout(180_000)]) })
+  // Only an absent bake warrants pagination. A timeout must not silently
+  // restart a large transfer as hundreds of smaller archive requests.
+  if (response.status === 404) return null
+  if (!response.ok) throw Error('Snapshot request failed')
+  progress.count = Number(response.headers.get('x-archive-videos')) || progress.count
+  const snap = await readJson(response, 'snapshot')
+  if (snap?.version !== 1 || !Array.isArray(snap.videos)) throw Error('Invalid snapshot')
+  return snap
 }
 // Videos found after the snapshot was baked: /api/videos pages newest first, so stop at the snapshot's newest row.
 async function loadSince(top, first) {
@@ -185,9 +184,9 @@ function mapName(d, which, names, level) {
   const m = state.map?.maps?.[which], r = d.m?.[which]
   return m && r >= 0 ? m[names][m[level][r]] || 'Unnamed' : 'Not embedded yet'
 }
-async function loadMap() {
+async function loadMap(signal) {
   try {
-    const response = await fetch('/api/map', { signal: AbortSignal.timeout(30_000) })
+    const response = await fetch('/api/map', { signal: AbortSignal.any([signal, AbortSignal.timeout(180_000)]) })
     if (!response.ok) return null
     const map = await readJson(response, 'map')
     return map?.version === 1 && map.maps?.text ? map : null
@@ -226,8 +225,14 @@ function computePcs() {
 
 // ---------- layout ----------
 function layout(animate = true) {
-  if (state.mode === 'list' || state.mode === 'atlas') return
+  if (!state.loaded || state.mode === 'list' || state.mode === 'atlas') return
   const docs = state.docs
+  // Only the point layouts use the fingerprint canvas and shuffled draw order.
+  if (!atlas) {
+    state.drawOrder = shuffledOrder(docs.length)
+    buildAtlas()
+  }
+  if (state.mode === 'scatter' && !state.pcs.length) computePcs()
   let next
   if (['meaning', 'visual'].includes(state.mode) && state.map) {
     const m = state.map.maps[state.mode === 'visual' ? 'image' : 'text'] || state.map.maps.text
@@ -615,6 +620,7 @@ function drawAxes(width, height) {
 
 // ---------- interaction ----------
 function nearest(px, py, radius = 10) {
+  if (!state.pos) return -1
   // With thumbnails, the topmost thumbnail under the pointer wins.
   if (state.thumbW) {
     for (let k = state.thumbOrder.length - 1; k >= 0; k--) {
@@ -656,6 +662,7 @@ canvas.addEventListener('pointermove', (e) => {
 })
 canvas.addEventListener('pointerup', (e) => {
   const rect = canvas.getBoundingClientRect()
+  if (!state.loaded) { drag = state.box = null; canvas.classList.remove('dragging'); return }
   if (drag && !drag.moved) select(nearest(e.clientX - rect.left, e.clientY - rect.top, 14))
   else if (drag?.box && state.box) selectArea(state.box)
   state.box = null
@@ -682,6 +689,7 @@ function setSpaceHeld(on) { state.spaceHeld = on; showTool() }
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' && state.spaceHeld) { e.preventDefault(); setSpaceHeld(false) } })
 window.addEventListener('blur', () => setSpaceHeld(false))
 window.addEventListener('keydown', (e) => {
+  if (!state.started) return
   const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   if (e.code === 'Space' && !typing) { e.preventDefault(); if (!state.spaceHeld) setSpaceHeld(true); return }
   if (e.key === '/' && !typing) { e.preventDefault(); if (state.mode === 'atlas') toggleAtlasControls(false); $('q').focus() }
@@ -700,13 +708,20 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- actions ----------
 function zoom(f) {
-  if (state.mode === 'atlas') { mosaic.zoom(f); return }
+  if (state.mode === 'atlas') { mosaic?.zoom(f); return }
   const { width, height } = size(), px = (width + leftInset(width)) / 2, py = height / 2
   state.view.x = px - (px - state.view.x) * f; state.view.y = py - (py - state.view.y) * f
   state.view.s *= f; state.view.sY = (state.view.sY ?? state.view.s / f) * f
   requestDraw()
 }
 function randomVideo() {
+  if (!state.loaded) {
+    if (state.mode === 'atlas' && mapIds && !$('q').value && !state.area) {
+      const i = Math.floor(Math.random() * mapIds.length)
+      select(i); center(i)
+    } else ensureArchive().then(() => { if (state.loaded) randomVideo() })
+    return
+  }
   const list = current()
   if (!list.length) return
   const d = list[Math.floor(Math.random() * list.length)]
@@ -714,6 +729,7 @@ function randomVideo() {
 }
 // Prev/next walk the current matches in the same order as the Matches list.
 function step(dir) {
+  if (!state.loaded) { ensureArchive().then(() => { if (state.loaded) step(dir) }); return }
   const order = state.order
   if (!order.length) return
   const at = order.indexOf(state.selected)
@@ -757,7 +773,7 @@ function flash(button, text) {
 }
 async function copyLink() {
   const camera = state.mode === 'atlas' && mosaic ? {
-    position: mosaic.position(), video: state.docs[state.selected]?.id
+    position: mosaic.position(), video: mapIds ? mapIds[state.selected] : state.docs[state.selected]?.id
   } : null
   const url = new URL(viewPath(state, camera, location.pathname === '/'), location.origin)
   try { await navigator.clipboard.writeText(url.href); flash($('copy'), 'Copied') }
@@ -770,8 +786,11 @@ function resetView() {
   $('q').value = ''
   for (const key of ['group', 'x', 'y', 'sort', 'show']) $(key).value = state[key]
   $('k').value = String(state.k)
-  computeTopics(); select(-1)
-  setMode(state.mode); runQuery()
+  if (state.loaded) computeTopics()
+  requestedMode = null
+  select(-1)
+  setMode(state.mode)
+  if (!mosaic) runQuery()
 }
 
 // Approximate ages (hints with only YouTube's relative label) are always worded as approximate.
@@ -807,6 +826,21 @@ function select(i) {
     else if (state.selected >= 0) showAtlasPanel(false)
   }
   state.selected = i
+  if (!state.loaded) {
+    requestDraw()
+    const detail = $('detail')
+    detail.replaceChildren()
+    detail.hidden = i < 0
+    if (i >= 0) {
+      // The public row is enough to open the video while related results load.
+      showAtlasPanel(true)
+      mapVideo(i).then(d => {
+        if (!state.loaded && i === state.selected && d) detail.replaceChildren(...videoHeader(d, true))
+      })
+      ensureArchive()
+    }
+    return
+  }
   state.near = i >= 0 ? mapNeighbours(state.docs[i]) || neighbours(state.docs, state.docs[i]) : []
   for (const li of $('results').children) li.classList.toggle('current', Number(li.dataset.i) === i)
   for (const [j, node] of state.listNodes) node.classList.toggle('current', j === i)
@@ -882,6 +916,11 @@ function renderDetail() {
 // ---------- search, results, facets ----------
 function runQuery() {
   state.query = $('q').value
+  if (!state.loaded) {
+    saveView()
+    if (state.query || state.area || state.mode !== 'atlas') ensureArchive()
+    return
+  }
   state.resultLimit = 80
   state.match = matcher(state.query, { topic: CATS.topic.key, look: CATS.look.key, meaning: CATS.meaning.key, sub: CATS.meaningSub.key, visual: CATS.visual.key, kind: CATS.titleKind.key, repost: CATS.repost.key, gone: CATS.gone.key, reuse: CATS.reuse.key })
   const inAtlas = state.mode === 'atlas'
@@ -1225,16 +1264,37 @@ function readView(p) {
 const MAP_MODES = ['meaning', 'visual']
 const MODES = ['list', 'scatter', 'galaxy', 'atlas']
 const MAP_GROUPS = ['meaning', 'meaningSub', 'visual', 'titleKind', 'gone', 'reuse', 'repost']
+// Share a pending hover lookup with a click. Keep only a small recent cache;
+// once the archive is ready, previews come from its local ID join.
+const mapRows = new Map()
+function mapVideo(i) {
+  const id = mapIds[i]
+  if (!mapRows.has(id)) {
+    if (mapRows.size >= 64) mapRows.delete(mapRows.keys().next().value)
+    const row = fetch('/api/videos?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(10_000) })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        const video = data?.videos?.[0]
+        if (video?.videoId !== id) { mapRows.delete(id); return null }
+        return { id, title: decodeEntities(video.title) }
+      }).catch(() => { mapRows.delete(id); return null })
+    mapRows.set(id, row)
+  }
+  return mapRows.get(id)
+}
 let previewTimer
 function previewAtlas(i) {
   const preview = $('atlas-preview')
   clearTimeout(previewTimer)
+  previewTimer = null
   preview.hidden = true
   preview.replaceChildren()
   if (i < 0 || document.body.matches('.atlas-expanded, .atlas-clean')) return
   // Only request a thumbnail after the pointer settles on one cell.
-  previewTimer = setTimeout(() => {
-    preview.replaceChildren(...videoHeader(state.docs[i]))
+  const timer = previewTimer = setTimeout(async () => {
+    const d = state.loaded ? state.docs[i] : await mapVideo(i)
+    if (!d || timer !== previewTimer) return
+    preview.replaceChildren(...videoHeader(d))
     preview.hidden = false
   }, 130)
 }
@@ -1292,7 +1352,16 @@ function wire() {
   fill($('y'), NUMS, state.y)
   fill($('k'), Object.fromEntries([8, 16, 24, 32, 48, 64].map((n) => [n, `${n} clusters`])), String(state.k))
   $('atlas-ui').addEventListener('click', () => toggleAtlasControls())
-  $('atlas-panel').addEventListener('click', () => showAtlasPanel(!document.body.classList.contains('atlas-expanded')))
+  $('atlas-panel').addEventListener('click', () => {
+    const open = !document.body.classList.contains('atlas-expanded')
+    showAtlasPanel(open)
+    if (open) ensureArchive()
+  })
+  $('brand').querySelector('a').addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    resetView()
+  })
   for (const m of MAP_MODES) $('mode-' + m).addEventListener('click', () => setMode(m))
   fill($('sort'), SORTS, state.sort)
   fill($('show'), SHOWS, state.show)
@@ -1317,7 +1386,9 @@ function wire() {
   $('x').addEventListener('change', (e) => { state.x = e.target.value; layout(); saveView() })
   $('y').addEventListener('change', (e) => { state.y = e.target.value; layout(); saveView() })
   $('k').addEventListener('change', (e) => {
-    state.k = Number(e.target.value); computeTopics()
+    state.k = Number(e.target.value)
+    if (!state.loaded) return
+    computeTopics()
     runQuery(); renderDetail(); layout(); saveView()
   })
   let timer
@@ -1326,98 +1397,180 @@ function wire() {
   $('q-clear').addEventListener('click', (e) => { e.preventDefault(); const q = $('q'); q.value = ''; q.dispatchEvent(new Event('input')); q.focus() })
 }
 
+async function startMap() {
+  const [{ createAtlas }, response] = await Promise.all([
+    import('./atlas.js'), fetch('/api/atlas', { signal: AbortSignal.timeout(30_000) })
+  ])
+  if (response.status === 404) return
+  if (!response.ok) throw Error('Thumbnail map request failed')
+  const index = await response.json()
+  mosaic = createAtlas($('atlas'), index, null, {
+    invalidate: requestDraw, boxing: boxTool, preview: previewAtlas,
+    select(i) {
+      if (i < 0 || (i === state.selected && document.body.matches('.atlas-expanded:not(.atlas-clean)'))) {
+        select(-1)
+        return
+      }
+      toggleAtlasControls(false)
+      showAtlasPanel(true)
+      select(i)
+    },
+    area(mask) {
+      if (!mask.some((v, i) => v && (!state.match || state.match(state.docs[i])))) return
+      state.area = mask
+      runQuery()
+      if (state.loaded) select(state.order[0])
+    }
+  })
+  mapIds = index.ids
+}
+
+function showRetry(message, retry) {
+  const button = el('button', '', 'Retry')
+  button.onclick = retry
+  $('loading').replaceChildren(message + ' ', button)
+  $('loading').hidden = false
+}
+
+// All archive consumers share one load. The map can still draw, pan, zoom
+// and preview single videos while this runs or if the download fails.
+function ensureArchive() {
+  if (state.loaded) return Promise.resolve()
+  if (archiveLoad) return archiveLoad
+  const pill = $('loading')
+  pill.textContent = 'Loading archive…'
+  pill.hidden = false
+  const controller = new AbortController()
+  archiveLoad = prepareArchive(controller.signal).catch(error => {
+    controller.abort()
+    console.error(error)
+    // Keep the failed attempt latched: typing or switching views must not
+    // restart the download. Only an explicit retry can start another one.
+    showRetry('Could not load the archive.', () => {
+      Object.assign(progress, { count: 0, files: {}, stage: 'download', prep: 0, pages: 0 })
+      archiveLoad = null
+      ensureArchive()
+    })
+  })
+  return archiveLoad
+}
+
+async function prepareArchive(signal) {
+  const [snap, map, page] = await Promise.all([loadSnapshot(signal), loadMap(signal), fetchPage(null)])
+  let rows, src = null
+  if (snap) {
+    progress.stage = 'newer'; showProgress()
+    const fresh = snap.top ? await loadSince(snap.top, page) : page.videos
+    const freshIds = new Set(fresh.map((v) => v.videoId))
+    rows = [...fresh]; src = fresh.map(() => -1)
+    snap.videos.forEach((v, j) => { if (!freshIds.has(v.videoId)) { rows.push(v); src.push(j) } })
+    src = Int32Array.from(src)
+  } else rows = await loadAll(page)
+  state.map = map
+  if (MAP_MODES.includes(state.mode) && !map) state.mode = defaults().mode
+  if (!map && MAP_GROUPS.includes(state.group)) {
+    state.group = 'topic'
+    $('group').value = state.group
+  }
+  progress.count = rows.length; progress.stage = 'prep'; progress.prep = 0; showProgress()
+  await nextFrame()
+  const { docs, idf } = await buildDocsInSlices(rows, async f => {
+    progress.prep = 0.8 * f; showProgress(); await nextFrame()
+  })
+  state.docs = docs; state.idf = idf
+  // Keep the baked assignments, not a second archive of full video records.
+  if (snap) state.baked = { snap: { topics: snap.topics, look: snap.look, pca: snap.pca }, src }
+  await prepStep(0.85, attachMap)
+  await prepStep(0.9, computeTopics)
+  await prepStep(0.95, computeLooks)
+  if (mosaic) {
+    Object.assign(state, mosaic.attach(docs, state.selected, state.area))
+    mapIds = null
+    mapRows.clear()
+  }
+  state.loaded = true
+  if (requestedMode && requestedMode !== state.mode) {
+    mosaic?.leave()
+    state.mode = requestedMode
+    pressModes()
+  }
+  requestedMode = null
+  if (state.selected >= 0) select(state.selected)
+  runQuery()
+  if (state.area && state.selected < 0 && state.order.length) select(state.order[0])
+  $('loading').hidden = true
+  document.body.classList.remove('loading')
+  if (state.mode === 'atlas' || state.mode === 'list') return
+  // User request 2026-11-21: videos appear in batches per frame instead of all at once. 500 per frame took over 400
+  // frames at 206k videos, so since 2026-12-05 a batch is a 45th of the archive (at least 500): about 0.75 s.
+  state.shown = 0
+  layout(false)
+  const batch = Math.max(500, Math.ceil(state.docs.length / 45))
+  const reveal = () => { state.shown = Math.min(state.docs.length, state.shown + batch); requestDraw(); if (state.shown < state.docs.length) requestAnimationFrame(reveal) }
+  requestAnimationFrame(reveal)
+}
+
 async function main() {
   const initial = viewParams(location)
   readView(initial)
   pressModes()
-  // Let visitors choose a layout while the archive is still loading. Defer
-  // drawing and querying until the documents and tile index are ready.
+  // Keep the map visible when another layout is requested. Only the latest
+  // choice takes effect when the archive is ready.
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => {
-    if (document.body.classList.contains('loading')) {
+    if (!state.started) {
       state.mode = mode
       pressModes()
-    } else setMode(mode)
+      if (state.mapFailed && mode !== 'atlas') finishStartup(initial)
+      return
+    }
+    if (state.loaded) {
+      if (state.mode !== mode) setMode(mode)
+      return
+    }
+    if (mode === 'atlas' && mosaic) {
+      requestedMode = null
+      if (state.mode !== mode) setMode(mode)
+      else pressModes()
+      return
+    }
+    requestedMode = mode
+    for (const key of MODES) $('mode-' + key).setAttribute('aria-pressed', String(mode === key))
+    ensureArchive()
   })
-  try {
-    // The newest archive page is fetched alongside the snapshot: usually all videos found since the bake fit in it.
-    const firstPage = fetchPage(null)
-    firstPage.catch(() => {})
-    const [snap, map] = await Promise.all([loadSnapshot(), loadMap()])
-    let rows, src = null
-    if (snap) {
-      progress.stage = 'newer'; showProgress()
-      const fresh = snap.top ? await loadSince(snap.top, firstPage) : (await firstPage).videos
-      const freshIds = new Set(fresh.map((v) => v.videoId))
-      rows = [...fresh]; src = fresh.map(() => -1)
-      snap.videos.forEach((v, j) => { if (!freshIds.has(v.videoId)) { rows.push(v); src.push(j) } })
-      src = Int32Array.from(src)
-    } else rows = await loadAll(firstPage)
-    state.map = map; state.loaded = true
-    if (MAP_MODES.includes(state.mode) && !map) state.mode = defaults().mode
-    if (!map && MAP_GROUPS.includes(state.group)) state.group = 'topic'
-    pressModes()
-    progress.count = rows.length; progress.stage = 'prep'; progress.prep = 0; showProgress()
-    await nextFrame()
-    // Shares measured on the live page 2026-12-05 (206k videos): the video list about 70 % of the time, the atlas 5 %, the
-    // first layout about 17 %, the other steps a few percent together.
-    const { docs, idf } = await buildDocsInSlices(rows, async (f) => { progress.prep = 0.7 * f; showProgress(); await nextFrame() })
-    state.docs = docs; state.idf = idf
-    state.drawOrder = shuffledOrder(docs.length)
-    if (snap) state.baked = { snap, src }
-    await prepStep(0.72, attachMap)
-    await prepStep(0.74, computeTopics)
-    await prepStep(0.77, computeLooks)
-    await prepStep(0.78, computePcs)
-    await prepStep(0.83, buildAtlas)
-    if (atlasSource) {
-      try {
-        const source = await atlasSource
-        if (source) mosaic = source[0].createAtlas($('atlas'), source[1], docs, {
-          invalidate: requestDraw, boxing: boxTool, preview: previewAtlas,
-          select(i) {
-            if (i < 0 || (i === state.selected && document.body.matches('.atlas-expanded:not(.atlas-clean)'))) {
-              select(-1)
-              return
-            }
-            toggleAtlasControls(false)
-            showAtlasPanel(true)
-            select(i)
-          },
-          area(mask) {
-            if (!mask.some((v, i) => v && (!state.match || state.match(docs[i])))) return
-            state.area = mask; runQuery(); select(state.order[0])
-          }
-        })
-      } catch (error) { console.warn('Thumbnail map unavailable:', error) }
-      atlasSource = null
-    }
-    $('mode-atlas').hidden = !mosaic
-    if (state.mode === 'atlas' && !mosaic) state.mode = 'galaxy'
-    pressModes(); wire()
+  await openDashboard(initial)
+}
+
+async function openDashboard(initial) {
+  state.mapFailed = false
+  $('loading').textContent = 'Loading map…'
+  $('loading').hidden = state.mode !== 'atlas'
+  try { await startMap() }
+  catch (error) {
+    console.warn('Thumbnail map unavailable:', error)
     if (state.mode === 'atlas') {
-      // Older open tabs may still have automatic camera coordinates on reload.
-      const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload'
-      const params = reload ? new URLSearchParams() : initial
-      const id = params.get('v')
-      const i = id ? docs.findIndex(d => d.id === id) : -1
-      mosaic.open(i, params)
-      if (mosaic.has(i)) select(i)
+      state.mapFailed = true
+      showRetry('Could not load the map.', () => openDashboard(initial))
+      return
     }
-    runQuery()
-    // User request 2026-11-21: videos appear in batches per frame instead of all at once. 500 per frame took over 400
-    // frames at 206k videos, so since 2026-12-05 a batch is a 45th of the archive (at least 500): about 0.75 s.
-    state.shown = 0
-    layout(false)
-    $('loading').hidden = true
-    document.body.classList.remove('loading')
-    const batch = Math.max(500, Math.ceil(state.docs.length / 45))
-    const reveal = () => { state.shown = Math.min(state.docs.length, state.shown + batch); requestDraw(); if (state.shown < state.docs.length) requestAnimationFrame(reveal) }
-    requestAnimationFrame(reveal)
-    renderList()
-  } catch (error) {
-    $('loading').textContent = 'Could not load the archive. Please reload.'
-    document.body.classList.remove('loading')
-    console.error(error)
   }
+  finishStartup(initial)
+}
+
+function finishStartup(initial) {
+  $('loading').hidden = true
+  $('mode-atlas').hidden = !mosaic
+  if (!mosaic && state.mode === 'atlas') state.mode = 'galaxy'
+  pressModes()
+  wire()
+  state.started = true
+  if (state.mode !== 'atlas') { ensureArchive(); return }
+
+  const id = initial.get('v')
+  const i = id ? mapIds.indexOf(id) : -1
+  mosaic.open(i, initial)
+  document.body.classList.remove('loading')
+  // Shared queries and selections need metadata, but never block the first draw.
+  if (i >= 0) select(i)
+  if ($('q').value) runQuery()
 }
 main()

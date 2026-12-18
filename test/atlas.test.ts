@@ -45,6 +45,8 @@ test('layout URLs omit defaults, remember searches and keep old bookmarks readab
   assert.equal(viewPath(defaults(), null, true), '/')
   assert.equal(parse('/').get('mode'), 'atlas')
   assert.equal(parse('/#group/topic').get('mode'), 'galaxy')
+  assert.equal(parse('/map#group/topic').get('mode'), 'galaxy')
+  assert.equal(parse('/map#mode=list').get('mode'), 'list')
   assert.equal(parse('/#search/jazz').get('mode'), 'atlas')
   const old = parse('/#mode=atlas&group=meaning&x=upload&y=ageNow&k=16&q=a+b&cx=10&cy=20&px=30')
   assert.equal(old.get('mode'), 'atlas')
@@ -74,7 +76,7 @@ test('map scroll pans both axes, while Ctrl+wheel and Safari pinches zoom at the
     clientWidth: 800, clientHeight: 600, getContext: () => ({}), after() {},
     getBoundingClientRect: () => ({ left: 10, top: 20 })
   })
-  const map = createAtlas(canvas, { ...grid, createdAt: '2026-12-16' }, [{ id: 'first', i: 0 }], { invalidate() {} })
+  const map = createAtlas(canvas, { ...grid, createdAt: '2026-12-16' }, null, { invalidate() {} })
   map.open(-1, new URLSearchParams('cx=1&cy=1&px=100'))
   function send(type: string, data: object) {
     const event = Object.assign(new Event(type, { cancelable: true }), { clientX: 460, clientY: 295 }, data)
@@ -87,6 +89,14 @@ test('map scroll pans both axes, while Ctrl+wheel and Safari pinches zoom at the
   send('gesturestart', { scale: 1 })
   send('gesturechange', { scale: 1.2 })
   send('gesturechange', { scale: 1.6 })
+  assert.equal(map.position(), '1.5,0.375,200')
+  // During map-only startup selection and area masks refer to cells. Attaching
+  // a differently ordered archive must not move the camera or shift missing IDs.
+  const mask = Uint8Array.of(1, 1, 0)
+  const joined = map.attach([{ id: 'first', i: 0 }, { id: 'third', i: 1 }], 2, mask)
+  assert.equal(joined.selected, 0)
+  assert.deepEqual([...joined.area], [0, 1])
+  assert.equal(map.total, 2)
   assert.equal(map.position(), '1.5,0.375,200')
 })
 
@@ -166,6 +176,9 @@ test('the Atlas build is optional; the dashboard serves only the grid index and 
     const address = server.address()
     assert.ok(address && typeof address === 'object')
     const base = `http://127.0.0.1:${address.port}`
+    const home = await fetch(base + '/?from=link', { redirect: 'manual' })
+    assert.equal(home.status, enabled ? 302 : 200)
+    if (enabled) assert.equal(home.headers.get('location'), '/map?from=link')
     const legacy = await fetch(base + '/atlas', { redirect: 'manual' })
     assert.equal(legacy.status, enabled ? 308 : 404)
     if (enabled) assert.equal(legacy.headers.get('location'), '/map')
