@@ -250,14 +250,35 @@ export function createAtlas(canvas, index, docs, events) {
   canvas.onpointerleave = clearHover
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
-    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1)
-    const distance = clamp(-delta * (e.ctrlKey ? .01 : .0019), -.3, .3)
-    zoom(Math.exp(distance), ...point(e))
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1
+    const dy = e.deltaY * unit
+    // Chromium and Firefox send trackpad pinches as Ctrl+wheel.
+    if (e.ctrlKey) {
+      zoom(Math.exp(clamp(-dy * .01, -.3, .3)), ...point(e))
+      return
+    }
+    clearHover()
+    const dx = e.deltaX * (e.deltaMode === 2 ? view.w : unit)
+    move(view.x + dx / view.p, view.y + dy / rowScale(view.p), view.p)
   }, { passive: false })
+  // Safari reports cumulative pinch scale. Touchscreen pinches are already
+  // handled by the pointer pair above.
+  let pinchScale = null
+  canvas.addEventListener('gesturestart', e => {
+    e.preventDefault()
+    pinchScale = pointers.size ? null : e.scale
+  }, { passive: false })
+  canvas.addEventListener('gesturechange', e => {
+    e.preventDefault()
+    if (!pinchScale || pointers.size || !(e.scale > 0)) return
+    zoom(e.scale / pinchScale, ...point(e))
+    pinchScale = e.scale
+  }, { passive: false })
+  canvas.addEventListener('gestureend', () => { pinchScale = null })
   canvas.ondblclick = fit
   minus.onclick = () => zoom(1 / 1.5); plus.onclick = () => zoom(1.5)
   info.textContent = `${total.toLocaleString('en-US')} thumbnails`
-  info.title = `Map · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom`
+  info.title = `Map · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or drag to pan, pinch to zoom`
   function open(selected, params) {
     resize()
     const coords = ['cx', 'cy', 'px'].map(key => params?.has(key) ? Number(params.get(key)) : NaN)
@@ -273,7 +294,7 @@ export function createAtlas(canvas, index, docs, events) {
     return [x.toFixed(3), y.toFixed(3), p.toFixed(4)].map(Number).join(',')
   }
   function leave() {
-    clearHover(); pointers.clear(); box = target = null
+    clearHover(); pointers.clear(); box = target = pinchScale = null
     selection.hidden = preview.hidden = true
   }
   return { has: i => cells[i] >= 0, total, open, leave, draw, filter, focus, zoom, fit, position }

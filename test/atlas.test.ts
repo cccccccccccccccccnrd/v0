@@ -62,6 +62,34 @@ test('layout URLs omit defaults, remember searches and keep old bookmarks readab
   assert.equal(parse('/axes#x/duration').get('x'), 'duration')
 })
 
+test('map scroll pans both axes, while Ctrl+wheel and Safari pinches zoom at the cursor', async t => {
+  const { createAtlas } = await import(new URL('../src/public/atlas.js', import.meta.url).href)
+  const globals = {
+    document: { getElementById: () => ({}), createElement: () => ({ classList: { add() {} } }) },
+    ResizeObserver: class { observe() {} }, devicePixelRatio: 1, matchMedia: () => ({ matches: true })
+  }
+  Object.assign(globalThis, globals)
+  t.after(() => { for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key) })
+  const canvas = Object.assign(new EventTarget(), {
+    clientWidth: 800, clientHeight: 600, getContext: () => ({}), after() {},
+    getBoundingClientRect: () => ({ left: 10, top: 20 })
+  })
+  const map = createAtlas(canvas, { ...grid, createdAt: '2026-12-16' }, [{ id: 'first', i: 0 }], { invalidate() {} })
+  map.open(-1, new URLSearchParams('cx=1&cy=1&px=100'))
+  function send(type: string, data: object) {
+    const event = Object.assign(new Event(type, { cancelable: true }), { clientX: 460, clientY: 295 }, data)
+    assert.equal(canvas.dispatchEvent(event), false, 'prevent browser scrolling or zooming')
+  }
+  send('wheel', { deltaX: 25, deltaY: -50, deltaMode: 0 })
+  assert.equal(map.position(), '1.25,0.5,100')
+  send('wheel', { ctrlKey: true, deltaY: -100 * Math.log(1.25), deltaMode: 0 })
+  assert.equal(map.position(), '1.35,0.45,125')
+  send('gesturestart', { scale: 1 })
+  send('gesturechange', { scale: 1.2 })
+  send('gesturechange', { scale: 1.6 })
+  assert.equal(map.position(), '1.5,0.375,200')
+})
+
 test('zoom follows continuous input at different refresh rates and keeps the pointer anchored', async () => {
   const { zoomFrame } = await import(new URL('../src/public/atlas.js', import.meta.url).href)
   const position = (p: number) => ({ p, x: 228 - 130 / p, y: 145 + 70 / p })
