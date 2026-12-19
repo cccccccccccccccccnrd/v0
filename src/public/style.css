@@ -151,10 +151,10 @@ body.atlasmode #q-clear { right: 48px; }
 #atlas-panel[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
 #atlas-ui {
   position: absolute; left: 12px; bottom: 12px; z-index: 3; background-color: rgb(3 3 12 / .86);
-  display: grid; place-content: center; gap: 5px; width: 36px; height: 36px; padding: 0;
+  display: grid; place-content: center; gap: 3px; width: 26px; height: 26px; padding: 0;
 }
 #atlas-ui::before, #atlas-ui::after {
-  content: ''; width: 16px; height: 2px; border-radius: 2px; background: currentColor;
+  content: ''; width: 12px; height: 2px; border-radius: 2px; background: currentColor;
 }
 #space.boxing { cursor: cell; }
 #space.panning { cursor: grab; }
