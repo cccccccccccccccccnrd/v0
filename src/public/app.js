@@ -693,7 +693,7 @@ window.addEventListener('keydown', (e) => {
   if (!state.started) return
   const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)
   if (e.code === 'Space' && !typing) { e.preventDefault(); if (!state.spaceHeld) setSpaceHeld(true); return }
-  if (e.key === '/' && !typing) { e.preventDefault(); if (state.mode === 'atlas') toggleAtlasControls(false); $('q').focus() }
+  if (e.key === '/' && !typing) { e.preventDefault(); if (state.mode === 'atlas') toggleAtlasControls(false); $('q').focus({ preventScroll: true }) }
   if (e.key === 'Escape') { if (typing) document.activeElement.blur(); clearAll() }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return
   if (state.mode === 'atlas' && e.key.toLowerCase() === 'h' && !e.repeat) toggleAtlasControls()
@@ -1369,10 +1369,16 @@ function showAtlasPanel(open) {
   button.setAttribute('aria-label', button.title)
 }
 function toggleAtlasControls(hide = !document.body.classList.contains('atlas-clean')) {
-  if (hide) previewAtlas(-1)
+  const toggle = $('atlas-ui'), label = hide ? 'Show controls' : 'Hide controls'
+  if (hide) {
+    previewAtlas(-1)
+    if (document.activeElement?.closest('#left, #panel')) toggle.focus({ preventScroll: true })
+  }
+  $('left').inert = $('panel').inert = hide
   document.body.classList.toggle('atlas-clean', hide)
-  $('atlas-ui').textContent = hide ? 'Show controls' : 'Hide controls'
-  $('atlas-ui').setAttribute('aria-pressed', String(hide))
+  toggle.title = label + ' (H)'
+  toggle.setAttribute('aria-label', label)
+  toggle.setAttribute('aria-expanded', String(!hide))
 }
 function pressModes() {
   document.body.classList.toggle('scatter', state.mode === 'scatter')
