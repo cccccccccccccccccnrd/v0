@@ -215,17 +215,35 @@ export function createAtlas(canvas, index, docs, events) {
     if (!b) return [...a, 1]
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]))]
   }
+  // Track the last position even before Space is pressed, so the very first
+  // movement pans. Never carry a delta across a panel or window boundary.
+  let spacePan = false, mouse = null
+  function setSpacePan(on) {
+    spacePan = on
+    canvas.classList.toggle('space-pan', on)
+    if (on) clearHover()
+  }
+  canvas.onpointerenter = e => { if (e.pointerType === 'mouse') mouse = point(e) }
   canvas.onpointerdown = e => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || (spacePan && e.pointerType === 'mouse' && !e.shiftKey)) return
     canvas.setPointerCapture(e.pointerId); clearHover(); target = null
     pointers.set(e.pointerId, point(e)); moved = pointers.size > 1
     down = point(e)
     box = e.pointerType !== 'touch' && (events.boxing() || e.shiftKey) ? [...down, 0, 0] : null
   }
   canvas.onpointermove = e => {
-    const pos = point(e)
+    const pos = point(e), previous = mouse
+    if (e.pointerType === 'mouse') mouse = pos
     if (!pointers.has(e.pointerId)) {
-      if (e.pointerType !== 'mouse' || target || pointers.size) return
+      if (e.pointerType !== 'mouse' || pointers.size) return
+      if (spacePan) {
+        if (previous) {
+          const dx = pos[0] - previous[0], dy = pos[1] - previous[1]
+          if (dx || dy) move(view.x - dx / view.p, view.y - dy / rowScale(view.p), view.p)
+        }
+        return
+      }
+      if (target) return
       const i = hit(...pos)
       if (i === hover) return
       hover = i; events.preview(i); redraw()
@@ -258,19 +276,13 @@ export function createAtlas(canvas, index, docs, events) {
     box = null; redraw()
   }
   canvas.onpointercancel = e => { pointers.delete(e.pointerId); moved = true; box = null; redraw() }
-  canvas.onpointerleave = clearHover
+  canvas.onpointerleave = () => { mouse = null; clearHover() }
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1
-    const dy = e.deltaY * unit
-    // Chromium and Firefox send trackpad pinches as Ctrl+wheel.
-    if (e.ctrlKey) {
-      zoom(Math.exp(clamp(-dy * .01, -.3, .3)), ...point(e))
-      return
-    }
-    clearHover()
-    const dx = e.deltaX * (e.deltaMode === 2 ? view.w : unit)
-    move(view.x + dx / view.p, view.y + dy / rowScale(view.p), view.p)
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1)
+    // Chromium and Firefox send pinches as Ctrl+wheel with smaller deltas.
+    const distance = clamp(-delta * (e.ctrlKey ? .01 : .0019), -.3, .3)
+    zoom(Math.exp(distance), ...point(e))
   }, { passive: false })
   // Safari reports cumulative pinch scale. Touchscreen pinches are already
   // handled by the pointer pair above.
@@ -289,7 +301,7 @@ export function createAtlas(canvas, index, docs, events) {
   canvas.ondblclick = fit
   minus.onclick = () => zoom(1 / 1.5); plus.onclick = () => zoom(1.5)
   info.textContent = `${total.toLocaleString('en-US')} thumbnails`
-  info.title = `Map · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or drag to pan, pinch to zoom`
+  info.title = `Map · ${createdAt.slice(0, 10)} · ${width} × ${height} · Scroll or pinch to zoom, hold Space and move to pan`
   function open(selected, params) {
     resize()
     const coords = ['cx', 'cy', 'px'].map(key => params?.has(key) ? Number(params.get(key)) : NaN)
@@ -305,7 +317,8 @@ export function createAtlas(canvas, index, docs, events) {
     return [x.toFixed(3), y.toFixed(3), p.toFixed(4)].map(Number).join(',')
   }
   function leave() {
-    clearHover(); pointers.clear(); box = target = pinchScale = null
+    clearHover(); pointers.clear(); box = target = pinchScale = mouse = null
+    setSpacePan(false)
     selection.hidden = preview.hidden = true
   }
   // Join in place: the renderer, tile cache, camera and gestures stay alive.
@@ -320,5 +333,5 @@ export function createAtlas(canvas, index, docs, events) {
       area: area && Uint8Array.from(cells, cell => area[cell] || 0)
     }
   }
-  return { has: i => cells[i] >= 0, get total() { return total }, attach, open, leave, draw, filter, focus, zoom, fit, position }
+  return { has: i => cells[i] >= 0, get total() { return total }, attach, open, leave, draw, filter, focus, zoom, fit, position, setSpacePan }
 }

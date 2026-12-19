@@ -90,6 +90,7 @@ select option { background: #000018; color: var(--ink); }
 #atlas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 #atlas:active { cursor: grabbing; }
 #atlas.boxing { cursor: cell; }
+#atlas.space-pan { cursor: move; }
 @property --atlas-glint { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes atlas-glint { to { --atlas-glint: 360deg; } }
 /* Cursor picker ring, with a transparent centre for the live mosaic. */

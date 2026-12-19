@@ -678,12 +678,13 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false })
 canvas.addEventListener('dblclick', fit)
 window.addEventListener('resize', () => { if (state.mode !== 'atlas') fit() })
-// User request 2026-11-21 (swapped from 2026-11-18): dragging moves the map (hand); holding the space bar selects an area.
-// S swaps which tool is the default; Shift-drag always selects.
-const boxTool = () => state.boxMode !== state.spaceHeld
+// Space pans the thumbnail map without clicking. On the point layouts it
+// still swaps the drag tool. Shift-drag always selects an area.
+const boxTool = () => state.mode === 'atlas' ? state.boxMode && !state.spaceHeld : state.boxMode !== state.spaceHeld
 function showTool() {
   canvas.classList.toggle('boxing', boxTool()); canvas.classList.toggle('panning', !boxTool())
   $('atlas').classList.toggle('boxing', boxTool())
+  mosaic?.setSpacePan(state.mode === 'atlas' && state.spaceHeld)
 }
 function setSpaceHeld(on) { state.spaceHeld = on; showTool() }
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' && state.spaceHeld) { e.preventDefault(); setSpaceHeld(false) } })
@@ -1378,6 +1379,7 @@ function pressModes() {
   document.body.classList.toggle('mapmode', MAP_MODES.includes(state.mode))
   document.body.classList.toggle('listmode', state.mode === 'list')
   document.body.classList.toggle('atlasmode', state.mode === 'atlas')
+  showTool()
   syncPanel?.()
   toggleAtlasControls(false)
   if (state.mode !== 'atlas') showAtlasPanel(false)
