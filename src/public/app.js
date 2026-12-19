@@ -696,6 +696,12 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '/' && !typing) { e.preventDefault(); if (state.mode === 'atlas') toggleAtlasControls(false); $('q').focus({ preventScroll: true }) }
   if (e.key === 'Escape') { if (typing) document.activeElement.blur(); clearAll() }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+  // Use plain Tab over the map, but keep focus navigation inside the panels.
+  if (state.mode === 'atlas' && e.key === 'Tab' && !e.shiftKey && document.activeElement?.matches('body, #atlas, #atlas-ui')) {
+    e.preventDefault()
+    if (!e.repeat) toggleAtlasControls()
+    return
+  }
   if (state.mode === 'atlas' && e.key.toLowerCase() === 'h' && !e.repeat) toggleAtlasControls()
   if (e.key === 'f' || e.key === 'F') fit()
   if (e.key === 's' || e.key === 'S') setBoxMode(!state.boxMode)
@@ -1376,7 +1382,7 @@ function toggleAtlasControls(hide = !document.body.classList.contains('atlas-cle
   }
   $('left').inert = $('panel').inert = hide
   document.body.classList.toggle('atlas-clean', hide)
-  toggle.title = label + ' (H)'
+  toggle.title = label + ' (Tab or H)'
   toggle.setAttribute('aria-label', label)
   toggle.setAttribute('aria-expanded', String(!hide))
 }
